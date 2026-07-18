@@ -52,7 +52,7 @@ The stock catalog composes focused adapters rather than a category switch:
 - specialized dry-mass, ISP, resource-capacity, and manufacturing-cost adapters;
 - `CompositeAdapter` for a definition that spans compatible stock/legacy representations.
 
-Stock KSP fields are accessed through their public compiled types. Reflection remains only for the pre-existing optional `FissionGenerator.PowerGeneration` compatibility path (the declaring type is supplied by another assembly) and for invoking a module-specific optional `GetPrimaryField` tooltip method. Reflected reads/writes are checked, and failed writes log part, upgrade, module, and field context.
+Stock KSP fields are accessed through their public compiled types. Reflection is used for the pre-existing optional `FissionGenerator.PowerGeneration` path, an optional `GetPrimaryField` tooltip, and the audited RemoteTech/SCANsat/RealChute adapter layer. Optional adapters match exact full type names, verify fields/lists at runtime, and fail closed when a mod or member is absent.
 
 ## Snapshots and indexing
 
@@ -122,7 +122,7 @@ The GUI renders the registry's applicable definitions, grouped by category. The 
 
 Code that intentionally extends KRnD should implement `IUpgradeAdapter` and register an instance before registry initialization. A `KRND_UPGRADE` node can then reference its adapter ID; no GUI, persistence, purchase, or refresh code changes are required.
 
-Third-party compatibility should live in a separate assembly/config patch and must validate assembly/module availability. This stock change deliberately adds none.
+Third-party compatibility must validate assembly/module availability and use conditional definitions. The built-in optional layer for RemoteTech, SCANsat, and RealChute demonstrates this without compile-time references; see `MOD_COMPATIBILITY_ARCHITECTURE.md`.
 
 ## Known limitation
 

@@ -72,9 +72,9 @@ ModuleManager normally edits an existing node instead of creating a duplicate:
 | `stockEngineResponse` / `stockEngineHeatProduction` | Engine acceleration/deceleration speeds / heat production. |
 | `stockAlternatorOutput` | ElectricCharge outputs of every `ModuleAlternator`. |
 | `stockReactionWheelPower` / `stockCommandPower` | ElectricCharge inputs on reaction-wheel / command modules. |
-| `stockAntennaPower` | `ModuleDataTransmitter.antennaPower`. |
-| `stockTransmitterRate` | `packetInterval` (lower interval = higher data rate). |
-| `stockTransmitterEfficiency` | `packetResourceCost` only. |
+| `stockAntennaPower` | `ModuleDataTransmitter.antennaPower`; also existing positive RemoteTech omni/dish ranges. |
+| `stockTransmitterRate` | Stock `packetInterval` or RemoteTech `RTPacketInterval` (lower interval = higher data rate). |
+| `stockTransmitterEfficiency` | Stock `packetResourceCost` or RemoteTech `RTPacketResourceCost` only. |
 | `stockExperimentTransmission` | `ModuleScienceExperiment.xmitDataScalar`, capped at 1. |
 | `stockLabDataCapacity` | `ModuleScienceLab.dataStorage`. |
 | `stockLabProcessingRate` | `ModuleScienceConverter.dataProcessingMultiplier`. |
@@ -87,8 +87,8 @@ ModuleManager normally edits an existing node instead of creating a duplicate:
 | `stockControlAuthority` / `stockControlResponse` | Control-surface range / actuator speed. |
 | `stockIntakePerformance` | Existing `ModuleResourceIntake.area`. |
 | `stockParachuteDrag` | Semi-deployed and fully deployed drag together. |
-| `stockParachutePressure` | Minimum opening pressure. |
-| `stockParachuteDeployment` | Semi- and full-deployment speeds (higher speed means lower duration). |
+| `stockParachutePressure` | Stock minimum opening pressure or each RealChute `minPressure`. |
+| `stockParachuteDeployment` | Stock semi/full speeds or inverse-scaled RealChute pre/full deployment durations. |
 | `stockAblatorEfficiency` | Positive `ModuleAblator.lossConst`; Ablator capacity is untouched. |
 | `stockHeatShieldInsulation` | `ModuleAblator.reentryConductivity` only. |
 | `stockWheelMotorOutput` | Every key value in the wheel motor torque curve. |
@@ -125,6 +125,19 @@ KRND_UPGRADE
 }
 ```
 
-## Future third-party patch
+## Optional-mod adapter IDs
 
-A config node cannot safely invent behavior by naming arbitrary fields. A future compatibility assembly should implement and register an `IUpgradeAdapter`, validate that the target assembly/module is present, and ship a separate `KRND_UPGRADE` node referencing that adapter. Persistence, ordering, previews, purchasing, and the GUI then work without editing KRnD core. No such adapters are part of this stock change.
+| Adapter ID | Dependency | Target | Default/cap |
+| --- | --- | --- | --- |
+| `remoteTechOperatingEfficiency` | RemoteTech | Active `ModuleRTAntenna.EnergyCost` and its runtime input rate | -10% first level; 0.4x floor; EC/s |
+| `remoteTechDishBeamWidth` | RemoteTech | Positive dish `DishAngle` and cached cosine | +10%; 2x and 90-degree caps |
+| `remoteTechDeploymentStrength` | RemoteTech | Positive `MaxQ` | +10%; 2x cap; Pa |
+| `scanSatFieldOfView` | SCANsat | Positive `fov` on every scanner | +10%; 2x and 30-degree caps |
+| `scanSatPowerEfficiency` | SCANsat | Positive ElectricCharge input rates | -10%; 0.4x floor; EC/s |
+| `scanSatAltitudeEnvelope` | SCANsat | `min_alt`/`max_alt`, best preserved | first level about -5%/+10%; max 2x envelope gain |
+
+All six definitions cost 15 science at level one, use `costScale = 2`, `improvementScale = 0.8`, and have `maximumLevel = 10`. A category is hidden when its `:NEEDS` dependency is absent or its adapter finds no positive, safe target. See `ModCompatibilityUpgrades.cfg` for authoritative balance.
+
+## Future third-party adapter
+
+A config node cannot safely invent behavior by naming arbitrary fields. Audit the installed API, implement and register an `IUpgradeAdapter`, validate target availability, and ship a conditional `KRND_UPGRADE` node. Persistence, ordering, previews, purchasing, and the GUI then work without per-category core changes.

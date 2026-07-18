@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Added optional, reflection-based RemoteTech 1.9.12, SCANsat 21.1.0, and RealChute 1.4.9.5 compatibility without compile-time mod dependencies.
+- Reused stable generic IDs for RemoteTech range/transmission and RealChute pressure/deployment-time research.
+- Added RemoteTech operating efficiency, dish beam width, and MaxQ deployment strength definitions.
+- Added SCANsat field-of-view, ElectricCharge efficiency, and combined altitude-envelope definitions.
+- Kept RealChute heat, drag, and spare capacity unsupported after the API audit found only shared material/geometry values or current inventory.
+- Added conditional ModuleManager definitions, installed-API validation, compatibility math tests, audit/architecture documentation, and an in-game test matrix.
+
 - Added a central validated upgrade registry and public adapter extension interface.
 - Replaced per-category global research storage with stable, case-insensitive upgrade-level dictionaries while retaining all legacy accessors and persistent fields.
 - Added readable `UPGRADE` save nodes, legacy migration, and preservation of unknown IDs.
