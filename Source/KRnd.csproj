@@ -66,6 +66,8 @@
     <Compile Include="KRnDUpgrade.cs" />
     <Compile Include="KRnDVariant.cs" />
     <Compile Include="Log.cs" />
+    <Compile Include="ModCompatibilityAdapters.cs" />
+    <Compile Include="ModCompatibilityMath.cs" />
     <Compile Include="PartStats.cs" />
     <Compile Include="SpecializedUpgradeAdapters.cs" />
     <Compile Include="StockAdapterCatalog.cs" />

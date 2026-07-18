@@ -87,18 +87,24 @@ namespace KRnD
             }, "ElectricCharge"));
 
             // Communications and science.
-            registry.RegisterAdapter(new TypedModuleScalarAdapter<ModuleDataTransmitter>("stockAntennaPower", new[]
-            {
-                Scalar<ModuleDataTransmitter>("antennaPower", m => m.antennaPower, (m, v) => m.antennaPower = v)
-            }));
-            registry.RegisterAdapter(new TypedModuleScalarAdapter<ModuleDataTransmitter>("stockTransmitterRate", new[]
-            {
-                Scalar<ModuleDataTransmitter>("packetInterval", m => m.packetInterval, (m, v) => m.packetInterval = (float)v)
-            }));
-            registry.RegisterAdapter(new TypedModuleScalarAdapter<ModuleDataTransmitter>("stockTransmitterEfficiency", new[]
-            {
-                Scalar<ModuleDataTransmitter>("packetResourceCost", m => m.packetResourceCost, (m, v) => m.packetResourceCost = v)
-            }));
+            registry.RegisterAdapter(new CompositeAdapter("stockAntennaPower",
+                new TypedModuleScalarAdapter<ModuleDataTransmitter>("stockAntennaPower", new[]
+                {
+                    Scalar<ModuleDataTransmitter>("antennaPower", m => m.antennaPower, (m, v) => m.antennaPower = v)
+                }),
+                ModCompatibilityAdapterCatalog.RemoteTechRange()));
+            registry.RegisterAdapter(new CompositeAdapter("stockTransmitterRate",
+                new TypedModuleScalarAdapter<ModuleDataTransmitter>("stockTransmitterRate", new[]
+                {
+                    Scalar<ModuleDataTransmitter>("packetInterval", m => m.packetInterval, (m, v) => m.packetInterval = (float)v)
+                }),
+                ModCompatibilityAdapterCatalog.RemoteTechPacketInterval()));
+            registry.RegisterAdapter(new CompositeAdapter("stockTransmitterEfficiency",
+                new TypedModuleScalarAdapter<ModuleDataTransmitter>("stockTransmitterEfficiency", new[]
+                {
+                    Scalar<ModuleDataTransmitter>("packetResourceCost", m => m.packetResourceCost, (m, v) => m.packetResourceCost = v)
+                }),
+                ModCompatibilityAdapterCatalog.RemoteTechPacketCost()));
             registry.RegisterAdapter(new TypedModuleScalarAdapter<ModuleScienceExperiment>("stockExperimentTransmission", new[]
             {
                 Scalar<ModuleScienceExperiment>("xmitDataScalar", m => m.xmitDataScalar, (m, v) => m.xmitDataScalar = (float)v)
@@ -154,15 +160,19 @@ namespace KRnD
                 Scalar<ModuleParachute>("semiDeployedDrag", m => m.semiDeployedDrag, (m, v) => m.semiDeployedDrag = (float)v),
                 Scalar<ModuleParachute>("fullyDeployedDrag", m => m.fullyDeployedDrag, (m, v) => m.fullyDeployedDrag = (float)v)
             }));
-            registry.RegisterAdapter(new TypedModuleScalarAdapter<ModuleParachute>("stockParachutePressure", new[]
-            {
-                Scalar<ModuleParachute>("minAirPressureToOpen", m => m.minAirPressureToOpen, (m, v) => m.minAirPressureToOpen = (float)v)
-            }));
-            registry.RegisterAdapter(new TypedModuleScalarAdapter<ModuleParachute>("stockParachuteDeployment", new[]
-            {
-                Scalar<ModuleParachute>("deploymentSpeed", m => m.deploymentSpeed, (m, v) => m.deploymentSpeed = (float)v),
-                Scalar<ModuleParachute>("semiDeploymentSpeed", m => m.semiDeploymentSpeed, (m, v) => m.semiDeploymentSpeed = (float)v)
-            }));
+            registry.RegisterAdapter(new CompositeAdapter("stockParachutePressure",
+                new TypedModuleScalarAdapter<ModuleParachute>("stockParachutePressure", new[]
+                {
+                    Scalar<ModuleParachute>("minAirPressureToOpen", m => m.minAirPressureToOpen, (m, v) => m.minAirPressureToOpen = (float)v)
+                }),
+                ModCompatibilityAdapterCatalog.RealChutePressure()));
+            registry.RegisterAdapter(new CompositeAdapter("stockParachuteDeployment",
+                new TypedModuleScalarAdapter<ModuleParachute>("stockParachuteDeployment", new[]
+                {
+                    Scalar<ModuleParachute>("deploymentSpeed", m => m.deploymentSpeed, (m, v) => m.deploymentSpeed = (float)v),
+                    Scalar<ModuleParachute>("semiDeploymentSpeed", m => m.semiDeploymentSpeed, (m, v) => m.semiDeploymentSpeed = (float)v)
+                }),
+                ModCompatibilityAdapterCatalog.RealChuteDeploymentTime()));
             registry.RegisterAdapter(new TypedModuleScalarAdapter<ModuleAblator>("stockAblatorEfficiency", new[]
             {
                 Scalar<ModuleAblator>("lossConst", m => m.lossConst, (m, v) => m.lossConst = v)
@@ -209,6 +219,9 @@ namespace KRnD
             {
                 Scalar<ModuleProceduralFairing>("ejectionForce", m => m.ejectionForce, (m, v) => m.ejectionForce = (float)v)
             }));
+
+            // Optional third-party definitions use reflection-only adapters and remain inert when absent.
+            ModCompatibilityAdapterCatalog.RegisterAll(registry);
         }
 
         private static bool IsLandingLeg(Part part)
