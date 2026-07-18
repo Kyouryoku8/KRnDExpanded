@@ -23,7 +23,7 @@ namespace KRnD
         {
             string v = "n/a";
             AssemblyTitleAttribute attributes = (AssemblyTitleAttribute)Attribute.GetCustomAttribute(Assembly.GetExecutingAssembly(), typeof(AssemblyTitleAttribute), false);
-            string title = attributes?.Title;
+            string title = attributes == null ? null : attributes.Title;
             if (title == null)
             {
                 title = "TitleNotAvailable";
