@@ -142,8 +142,7 @@ namespace KRnD
                     double original;
                     if (!snapshot.Scalars.TryGetValue(key, out original) ||
                         !SnapshotModuleMatches(part, definition, slot.Module, snapshot, key)) continue;
-                    bindings[i].Set(slot.Module, bindings[i].Normalize(definition.CalculateValue(original, level) *
-                        KRnDModule.SizeFactor(part, bindings[i].SizeExponent)));
+                    bindings[i].Set(slot.Module, CalculateBoundValue(part, definition, bindings[i], original, level));
                     applied = true;
                 }
             }
@@ -162,10 +161,8 @@ namespace KRnD
                 for (int i = 0; i < bindings.Length; i++)
                 {
                     if (!item.Key.EndsWith("/" + bindings[i].Name, StringComparison.Ordinal)) continue;
-                    current.Add(bindings[i].Normalize(definition.CalculateValue(item.Value, currentLevel) *
-                        KRnDModule.SizeFactor(part, bindings[i].SizeExponent)));
-                    next.Add(bindings[i].Normalize(definition.CalculateValue(item.Value, nextLevel) *
-                        KRnDModule.SizeFactor(part, bindings[i].SizeExponent)));
+                    current.Add(CalculateBoundValue(part, definition, bindings[i], item.Value, currentLevel));
+                    next.Add(CalculateBoundValue(part, definition, bindings[i], item.Value, nextLevel));
                     break;
                 }
             }
@@ -174,6 +171,18 @@ namespace KRnD
             for (int i = 0; i < current.Count; i++) changed |= !NearlyEqual(current[i], next[i]);
             return new UpgradePreview(FormatRange(definition, current), FormatRange(definition, next),
                 FormatImprovement(definition, nextLevel), changed);
+        }
+
+        private static double CalculateBoundValue(Part part, UpgradeDefinition definition,
+            TypedScalarBinding<TModule> binding, double original, int level)
+        {
+            int exponent = binding.SizeExponent;
+            double scale = KRnDModule.SizeFactor(part, Math.Abs(exponent));
+            // Interval is the inverse of throughput. Keep the configured minimum
+            // interval effective even on the largest parts.
+            double value = exponent < 0 ? definition.CalculateValue(original / scale, level)
+                : definition.CalculateValue(original, level) * scale;
+            return binding.Normalize(value);
         }
 
         private static string Key(int moduleIndex, string field) { return "module/" + moduleIndex + "/" + field; }

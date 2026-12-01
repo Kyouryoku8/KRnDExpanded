@@ -53,11 +53,25 @@ namespace KRnD
             return UpgradeMath.CalculateScienceCost(baseCost, costScale, level);
         }
 
+        public static KRnDUpgrade GetResearch(Part part)
+        {
+            KRnDUpgrade research;
+            return part != null && upgrades.TryGetValue(sanatizePartName(part.name), out research)
+                ? research : new KRnDUpgrade();
+        }
+
         public static bool updatePart(Part part, bool updateToLatestModel)
         {
             KRnDUpgrade levels = null;
-            string partName = sanatizePartName(part == null ? null : part.name);
-            if (updateToLatestModel) upgrades.TryGetValue(partName, out levels);
+            if (updateToLatestModel)
+            {
+                KRnDModule module = getKRnDModule(part);
+                if (module != null)
+                {
+                    module.legacyDryMass = false;
+                    levels = GetResearch(part).ForSize(module.ResearchSize);
+                }
+            }
             else
             {
                 KRnDModule module = getKRnDModule(part);
@@ -197,9 +211,16 @@ namespace KRnD
                 return false;
             }
 
-            KRnDUpgrade current;
-            if (!upgrades.TryGetValue(partName, out current)) current = new KRnDUpgrade();
-            int nextLevel = current.GetLevel(definition.Id) + 1;
+            KRnDUpgrade current = GetResearch(part);
+            KRnDModule moduleForPart = getKRnDModule(part);
+            if (moduleForPart == null) { error = "This part is unavailable."; return false; }
+            int size = moduleForPart.ResearchSize;
+            if (size > 1 + current.GetLevel(KRnDUpgrade.PART_SIZE))
+            {
+                error = "Research this part size first.";
+                return false;
+            }
+            int nextLevel = current.GetResearchLevel(definition.Id, size) + 1;
             if (!definition.IsLevelAllowed(nextLevel))
             {
                 error = "Maximum level reached.";
@@ -221,12 +242,12 @@ namespace KRnD
             }
 
             KRnDUpgrade updated = current.clone();
-            updated.SetLevel(definition.Id, nextLevel);
-            KRnDModule moduleForPart = getKRnDModule(part);
-            if (moduleForPart != null) moduleForPart.SetUpgradeLevels(updated);
+            updated.SetResearchLevel(definition.Id, size, nextLevel);
+            KRnDUpgrade previousLevels = moduleForPart.getCurrentUpgrades();
+            moduleForPart.SetUpgradeLevels(updated.ForSize(size));
             if (!adapter.Apply(part, definition, nextLevel, snapshot))
             {
-                if (moduleForPart != null) moduleForPart.SetUpgradeLevels(current);
+                moduleForPart.SetUpgradeLevels(previousLevels);
                 error = "The stock field could not be updated; no science was spent.";
                 return false;
             }
@@ -436,7 +457,7 @@ namespace KRnD
                 {
                     foreach (ConfigNode partNode in upgradeNodes.GetNodes())
                     {
-                        KRnDUpgrade loaded = KRnDUpgrade.createFromConfigNode(partNode);
+                        KRnDUpgrade loaded = KRnDUpgrade.LoadResearch(partNode);
                         string partName = KRnD.sanatizePartName(partNode.name);
                         KRnDUpgrade existing;
                         if (KRnD.upgrades.TryGetValue(partName, out existing)) existing.MergeFrom(loaded);

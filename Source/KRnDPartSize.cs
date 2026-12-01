@@ -19,6 +19,8 @@ namespace KRnD
 
         private int appliedSize = 1;
 
+        internal int ResearchSize { get { return appliedSize; } }
+
         internal bool CanResize
         {
             get { return part != null && part.partTransform.Find("model") != null; }
@@ -97,6 +99,7 @@ namespace KRnD
                 return;
 
             ResizeEditorPart(size);
+            KRnDGUI.selectedPart = part;
             foreach (Part counterpart in part.symmetryCounterparts)
             {
                 KRnDModule research = KRnD.getKRnDModule(counterpart);
@@ -276,17 +279,62 @@ namespace KRnD
 
             PartVariant variant = part.variants == null ? null : part.variants.SelectedVariant;
             double variantCost = variant == null ? 0 : variant.Cost;
-            double dryCost = Math.Max(0, part.partInfo.cost - originalResourceCost) + variantCost;
-            return (float)(dryCost * (PartVolumeScale - 1f) + currentResourceCost - originalResourceCost);
+            double catalogCost = part.partInfo.cost;
+            double researchedCost = catalogCost;
+            double researchedVariantCost = variantCost;
+            UpgradeDefinition definition;
+            UpgradeSnapshot snapshot;
+            var registry = UpgradeRegistry.Instance;
+            if (registry.TryGetDefinition("manufacturingCost", out definition) && definition.Enabled &&
+                baseline.TryGetSnapshot(definition.Id, out snapshot))
+            {
+                int level = AppliedUpgradeLevel(definition);
+                researchedCost = Math.Round(definition.CalculateValue(snapshot.Scalars["cost"], level));
+                double originalVariantCost;
+                if (TryGetVariantValue(snapshot, variant, out originalVariantCost))
+                    researchedVariantCost = originalVariantCost * definition.GetMultiplier(level);
+            }
+            double dryCost = Math.Max(0, researchedCost - originalResourceCost) + researchedVariantCost;
+            return (float)(dryCost * PartVolumeScale + currentResourceCost - catalogCost - variantCost);
         }
 
         public float GetModuleMass(float defaultMass, ModifierStagingSituation situation)
         {
-            if (appliedSize <= 1 || part == null || part.variants == null || part.variants.SelectedVariant == null)
+            if (part == null || part.variants == null || part.variants.SelectedVariant == null)
                 return 0f;
-            // The main mass is assigned from the original part stats. KSP adds the
-            // selected variant's own mass independently.
-            return part.variants.SelectedVariant.Mass * (PartVolumeScale - 1f);
+            PartVariant variant = part.variants.SelectedVariant;
+            UpgradeDefinition definition;
+            UpgradeSnapshot snapshot;
+            double originalMass;
+            var registry = UpgradeRegistry.Instance;
+            if (!registry.TryGetDefinition(KRnDUpgrade.DRY_MASS, out definition) || !definition.Enabled ||
+                !KRnD.TryGetSnapshot(part, definition.Id, out snapshot) ||
+                !TryGetVariantValue(snapshot, variant, out originalMass))
+                return variant.Mass * (PartVolumeScale - 1f);
+
+            definition = registry.ResolveDefinition(part, definition);
+            int level = AppliedUpgradeLevel(definition);
+            double multiplier = legacyDryMass ? definition.GetLegacyMultiplier(level) : definition.GetMultiplier(level);
+            // KSP already adds the catalog variant mass, which is based on the 1×
+            // research. Apply the difference for this instance's own research.
+            return (float)(originalMass * multiplier * PartVolumeScale - variant.Mass);
+        }
+
+        private int AppliedUpgradeLevel(UpgradeDefinition definition)
+        {
+            int level = GetUpgradeLevel(definition.Id);
+            return definition.MaximumLevel.HasValue ? Math.Min(level, definition.MaximumLevel.Value) : level;
+        }
+
+        private static bool TryGetVariantValue(UpgradeSnapshot snapshot, PartVariant variant, out double original)
+        {
+            original = 0d;
+            if (variant == null) return false;
+            foreach (var entry in snapshot.Metadata)
+                if (entry.Key.StartsWith("variant/", StringComparison.Ordinal) &&
+                    String.Equals(entry.Value, variant.Name, StringComparison.Ordinal))
+                    return snapshot.Scalars.TryGetValue(entry.Key, out original);
+            return false;
         }
 
         public ModifierChangeWhen GetModuleMassChangeWhen()
@@ -343,6 +391,7 @@ namespace KRnD
         {
             var snapshot = new UpgradeSnapshot();
             snapshot.Scalars["springMultiplier"] = 1d;
+            snapshot.CostBasis = Math.Max(1d, part.breakingForce);
             return snapshot;
         }
 

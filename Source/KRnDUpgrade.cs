@@ -36,6 +36,33 @@ namespace KRnD
 
         private readonly Dictionary<string, int> upgradeLevels = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+        private readonly Dictionary<int, KRnDUpgrade> sizeResearch = new Dictionary<int, KRnDUpgrade>();
+
+        public KRnDUpgrade ForSize(int size)
+        {
+            if (size <= 1) return this;
+            KRnDUpgrade research;
+            return sizeResearch.TryGetValue(size, out research) ? research : new KRnDUpgrade();
+        }
+
+        public int GetResearchLevel(string id, int size)
+        {
+            return ForSize(String.Equals(id, PART_SIZE, StringComparison.OrdinalIgnoreCase) ? 1 : size).GetLevel(id);
+        }
+
+        public void SetResearchLevel(string id, int size, int level)
+        {
+            if (String.Equals(id, PART_SIZE, StringComparison.OrdinalIgnoreCase) || size <= 1)
+            {
+                SetLevel(id, level);
+                return;
+            }
+            KRnDUpgrade research;
+            if (!sizeResearch.TryGetValue(size, out research))
+                sizeResearch[size] = research = new KRnDUpgrade();
+            research.SetLevel(id, level);
+        }
+
         public IDictionary<string, int> UpgradeLevels { get { return upgradeLevels; } }
 
         // Source-compatible accessors for integrations compiled against the legacy model.
@@ -80,6 +107,9 @@ namespace KRnD
         {
             if (other == null) return;
             foreach (KeyValuePair<string, int> item in other.upgradeLevels) SetLevel(item.Key, item.Value);
+            foreach (var track in other.sizeResearch)
+                foreach (var item in track.Value.upgradeLevels)
+                    SetResearchLevel(item.Key, track.Key, item.Value);
         }
 
         public override string ToString()
@@ -92,6 +122,12 @@ namespace KRnD
         {
             ConfigNode node = new ConfigNode(name);
             AddUpgradeNodes(node);
+            foreach (var track in sizeResearch.OrderBy(track => track.Key))
+            {
+                ConfigNode sizeNode = node.AddNode("SIZE_RESEARCH");
+                sizeNode.AddValue("size", track.Key.ToString(CultureInfo.InvariantCulture));
+                track.Value.AddUpgradeNodes(sizeNode);
+            }
             return node;
         }
 
@@ -141,6 +177,20 @@ namespace KRnD
                     Log.Warning("[KRnD] Retaining unknown saved upgrade ID '" + id + "' for part '" + node.name + "'.");
             }
             return upgrade;
+        }
+
+        public static KRnDUpgrade LoadResearch(ConfigNode node)
+        {
+            KRnDUpgrade research = createFromConfigNode(node);
+            foreach (ConfigNode track in node.GetNodes("SIZE_RESEARCH"))
+            {
+                int size;
+                if (!Int32.TryParse(track.GetValue("size"), out size) || size < 2 || size > KRnDModule.MaxPartSize)
+                    continue;
+                foreach (var item in createFromConfigNode(track).upgradeLevels)
+                    if (!String.Equals(item.Key, PART_SIZE, StringComparison.OrdinalIgnoreCase)) research.SetResearchLevel(item.Key, size, item.Value);
+            }
+            return research;
         }
 
         public KRnDUpgrade clone()

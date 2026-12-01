@@ -339,12 +339,17 @@ namespace KRnD
             return upgradeLevels.clone();
         }
 
+        [KSPField(isPersistant = true)]
+        public bool legacyDryMass = false;
+
         public override void OnLoad(ConfigNode node)
         {
             base.OnLoad(node);
             MigrateLegacyFields();
             KRnDUpgrade stored = KRnDUpgrade.createFromConfigNode(node);
             upgradeLevels.MergeFrom(stored);
+            if (!node.HasValue(nameof(legacyDryMass)))
+                legacyDryMass = upgradeLevels.GetLevel(KRnDUpgrade.DRY_MASS) > 0;
             SyncLegacyFields();
         }
 
@@ -368,9 +373,8 @@ namespace KRnD
         public static string GetInfo(Part part)
         {
             if (part == null) return "No upgrades applied";
-            KRnDUpgrade levels;
-            if (!KRnD.upgrades.TryGetValue(KRnD.sanatizePartName(part.name), out levels)) return "No upgrades applied";
-            return FormatUpgradeInfo(part, levels);
+            KRnDModule module = KRnD.getKRnDModule(part);
+            return FormatUpgradeInfo(part, KRnD.GetResearch(part).ForSize(module == null ? 1 : module.ResearchSize));
         }
 
         private static string FormatUpgradeInfo(Part part, KRnDUpgrade levels)

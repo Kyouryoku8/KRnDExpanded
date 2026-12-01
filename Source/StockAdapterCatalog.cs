@@ -99,7 +99,7 @@ namespace KRnD
             registry.RegisterAdapter(new CompositeAdapter("stockTransmitterRate",
                 new TypedModuleScalarAdapter<ModuleDataTransmitter>("stockTransmitterRate", new[]
                 {
-                    Scalar<ModuleDataTransmitter>("packetInterval", m => m.packetInterval, (m, v) => m.packetInterval = (float)v)
+                    Scalar<ModuleDataTransmitter>("packetInterval", m => m.packetInterval, (m, v) => m.packetInterval = (float)v, sizeExponent: -2)
                 }),
                 ModCompatibilityAdapterCatalog.RemoteTechPacketInterval()));
             registry.RegisterAdapter(new CompositeAdapter("stockTransmitterEfficiency",

@@ -15,7 +15,8 @@ Definitions are normal KSP config nodes loaded after ModuleManager has applied p
 | `override` | No | `false` | A later duplicate may replace an earlier definition only when this is `true`. Otherwise the duplicate is logged and skipped. |
 | `baseScienceCost` | No | `10` | Positive first-level base cost. |
 | `costScale` | No | `2` | Positive legacy KRnD cumulative cost scale. |
-| `costReference` | No | `0` | When positive, scales the base cost by `snapshot cost basis / costReference` (used by mass and capacities). |
+| `costReference` | No | `0` | When positive, scales the base cost by `snapshot cost basis / costReference` (used by capacities, rates, and other measurable baseline stats). |
+| `costSizeExponent` | No | `2` | Scales performance research cost by the selected linear size raised to this power. Use `3` for volume, `2` for area, and `0` for no size factor. Size unlock prices are shared across sizes. |
 | `improvement` | No | `0.1` | Positive first increment, expressed as a fraction (`0.1` = 10%). |
 | `improvementScale` | No | `0.8` | Nonnegative diminishing scale used by the existing KRnD cumulative formula. |
 | `direction` | No | `Increase` | `Increase` or `Decrease`, case-insensitive. Use a positive `improvement` for both. |

@@ -40,6 +40,12 @@ internal static class UpgradeMathTests
         Equal(1d, UpgradeMath.CalculateValue(10d, 0.01d, 1d, null), "absolute minimum");
         Equal(5d, UpgradeMath.ClampFinite(Double.NaN, 5d, 0d, 10d), "NaN fallback");
         Equal(10d, UpgradeMath.ClampFinite(12d, 5d, 0d, 10d), "maximum clamp");
+        Equal(0.81d, UpgradeMath.CompoundRemaining(0.10d, 2, 0.1d, null), "dry mass compounds");
+        Equal(0.12157665d, UpgradeMath.CompoundRemaining(0.10d, 20, 0.1d, null), "dry mass level 20");
+        Equal(60, UpgradeMath.ScaleScienceBaseCost(15, 4, 1), "2x area-based research");
+        Equal(120, UpgradeMath.ScaleScienceBaseCost(15, 8, 1), "2x volume-based research");
+        Equal(60, UpgradeMath.ScaleScienceBaseCost(15, 8, 0.5), "capacity relative to reference");
+        Equal(Int32.MaxValue, UpgradeMath.ScaleScienceBaseCost(Int32.MaxValue, 125, 2), "scaled cost saturation");
         Console.WriteLine(failures == 0 ? "UpgradeMath tests passed." : failures + " UpgradeMath tests failed.");
         return failures == 0 ? 0 : 1;
     }

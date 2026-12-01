@@ -43,6 +43,7 @@ internal static class PersistenceAndConfigTests
         ConfigParsing();
         LegacyAndNewPersistence();
         PreviewResearchMigrates();
+        ResearchTracksRoundTrip();
         UnknownIdRoundTrip();
         CloneAndCaseBehavior();
         Console.WriteLine(failures == 0 ? "Persistence/config tests passed." : failures + " persistence/config tests failed.");
@@ -108,6 +109,28 @@ internal static class PersistenceAndConfigTests
             Equal(2, restored.GetLevel(KRnDUpgrade.JOINT_STIFFNESS), "preview stiffness level migrates");
             Equal(3, restored.GetLevel("labDataCapacity"), "lab research survives migration");
         }
+    }
+
+    private static void ResearchTracksRoundTrip()
+    {
+        var old = new ConfigNode("tank");
+        old.AddValue(KRnDUpgrade.DRY_MASS, "3");
+        old.AddValue("unlockedSize", "3");
+        KRnDUpgrade research = KRnDUpgrade.LoadResearch(old);
+        Equal(3, research.GetResearchLevel(KRnDUpgrade.DRY_MASS, 1), "legacy research stays at 1x");
+        Equal(0, research.GetResearchLevel(KRnDUpgrade.DRY_MASS, 2), "new sizes start unresearched");
+        Equal(2, research.GetResearchLevel(KRnDUpgrade.PART_SIZE, 2), "size unlocks are shared");
+        research.SetResearchLevel(KRnDUpgrade.DRY_MASS, 2, 1);
+        research.SetResearchLevel(KRnDUpgrade.FUEL_CAPACITY, 3, 2);
+        var clone = research.clone();
+        clone.SetResearchLevel(KRnDUpgrade.DRY_MASS, 2, 4);
+        Equal(1, research.GetResearchLevel(KRnDUpgrade.DRY_MASS, 2), "size track clones independently");
+        var restored = KRnDUpgrade.LoadResearch(research.createConfigNode("tank"));
+        Equal(3, restored.GetResearchLevel(KRnDUpgrade.DRY_MASS, 1), "1x research round trip");
+        Equal(1, restored.GetResearchLevel(KRnDUpgrade.DRY_MASS, 2), "2x research round trip");
+        Equal(2, restored.GetResearchLevel(KRnDUpgrade.FUEL_CAPACITY, 3), "3x research round trip");
+        Equal(0, restored.GetResearchLevel(KRnDUpgrade.DRY_MASS, 3), "research stays isolated");
+        Equal(2, restored.GetResearchLevel(KRnDUpgrade.PART_SIZE, 3), "shared unlock round trip");
     }
 
     private static void UnknownIdRoundTrip()

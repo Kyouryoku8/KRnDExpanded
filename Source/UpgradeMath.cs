@@ -16,6 +16,20 @@ namespace KRnD
             return Math.Round(result, 6);
         }
 
+        public static double CompoundRemaining(double reduction, int level, double? minimum, double? maximum)
+        {
+            double remaining = Math.Pow(1d - Math.Min(1d, Math.Abs(reduction)), Math.Max(0, level));
+            if (minimum.HasValue) remaining = Math.Max(minimum.Value, remaining);
+            if (maximum.HasValue) remaining = Math.Min(maximum.Value, remaining);
+            return Math.Max(0.000001d, remaining);
+        }
+
+        public static int ScaleScienceBaseCost(int baseCost, double sizeFactor, double referenceRatio)
+        {
+            double price = Math.Round(baseCost * sizeFactor * referenceRatio);
+            return (int)Math.Max(1d, Math.Min(Int32.MaxValue, price));
+        }
+
         public static int CalculateScienceCost(int baseCost, double costScale, int level)
         {
             if (level <= 0) return 0;

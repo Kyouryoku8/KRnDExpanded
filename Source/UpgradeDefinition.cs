@@ -27,6 +27,7 @@ namespace KRnD
         public int BaseScienceCost { get; private set; }
         public double CostScale { get; private set; }
         public double CostReference { get; private set; }
+        public int CostSizeExponent { get; private set; }
         public double Improvement { get; private set; }
         public double ImprovementScale { get; private set; }
         public UpgradeDirection Direction { get; private set; }
@@ -63,6 +64,13 @@ namespace KRnD
         }
 
         public double GetMultiplier(int level)
+        {
+            if (Id == KRnDUpgrade.DRY_MASS && Direction == UpgradeDirection.Decrease)
+                return UpgradeMath.CompoundRemaining(Improvement, level, MinimumMultiplier, MaximumMultiplier);
+            return GetLegacyMultiplier(level);
+        }
+
+        internal double GetLegacyMultiplier(int level)
         {
             return UpgradeMath.CalculateMultiplier(Improvement, ImprovementScale, level,
                 Direction == UpgradeDirection.Decrease, MinimumMultiplier, MaximumMultiplier);
@@ -122,6 +130,7 @@ namespace KRnD
                 BaseScienceCost = ParseInt(node, "baseScienceCost", 10),
                 CostScale = ParseDouble(node, "costScale", 2d),
                 CostReference = ParseDouble(node, "costReference", 0d),
+                CostSizeExponent = ParseInt(node, "costSizeExponent", 2),
                 Improvement = ParseDouble(node, "improvement", 0.1d),
                 ImprovementScale = ParseDouble(node, "improvementScale", 0.8d),
                 DisplayOrder = ParseInt(node, "displayOrder", 0),
@@ -145,6 +154,7 @@ namespace KRnD
             else if (String.IsNullOrEmpty(candidate.AdapterId)) error = "adapter is required";
             else if (candidate.BaseScienceCost < 1) error = "baseScienceCost must be at least 1";
             else if (candidate.CostScale <= 0d) error = "costScale must be greater than zero";
+            else if (candidate.CostSizeExponent < 0 || candidate.CostSizeExponent > 3) error = "costSizeExponent must be between 0 and 3";
             else if (candidate.CostReference < 0d) error = "costReference cannot be negative";
             else if (candidate.Improvement <= 0d) error = "improvement must be greater than zero";
             else if (candidate.ImprovementScale < 0d) error = "improvementScale cannot be negative";
@@ -220,7 +230,7 @@ namespace KRnD
 
         private static bool ValidateExternalTypes(ConfigNode node, out string invalidField)
         {
-            foreach (string name in new[] { "baseScienceCost", "displayOrder", "maximumLevel" })
+            foreach (string name in new[] { "baseScienceCost", "displayOrder", "maximumLevel", "costSizeExponent" })
             {
                 int parsed;
                 if (node.HasValue(name) && !Int32.TryParse(node.GetValue(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed))

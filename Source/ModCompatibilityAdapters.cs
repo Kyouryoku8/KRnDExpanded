@@ -342,12 +342,24 @@ namespace KRnD
                 double original;
                 if (!snapshot.Scalars.TryGetValue(key, out original) ||
                     !SnapshotModuleMatches(part, definition, slot.Value, snapshot, key)) continue;
-                double target = definition.CalculateValue(original, level);
+                double scale = sourceField == "RTPacketInterval" ? KRnDModule.SizeFactor(part, 2) : 1d;
+                double target = definition.CalculateValue(original / scale, level);
                 if (!OptionalModReflection.TrySetDouble(slot.Value, sourceField, target)) continue;
                 SynchronizeTransmitter(slot.Value, target);
                 applied = true;
             }
             return applied;
+        }
+
+        public override UpgradePreview CreatePreview(Part part, UpgradeDefinition definition, int currentLevel,
+            int nextLevel, UpgradeSnapshot snapshot)
+        {
+            double scale = sourceField == "RTPacketInterval" ? KRnDModule.SizeFactor(part, 2) : 1d;
+            if (scale == 1d || snapshot == null)
+                return base.CreatePreview(part, definition, currentLevel, nextLevel, snapshot);
+            var scaled = new UpgradeSnapshot();
+            foreach (var value in snapshot.Scalars) scaled.Scalars[value.Key] = value.Value / scale;
+            return base.CreatePreview(part, definition, currentLevel, nextLevel, scaled);
         }
 
         private void SynchronizeTransmitter(PartModule module, double target)

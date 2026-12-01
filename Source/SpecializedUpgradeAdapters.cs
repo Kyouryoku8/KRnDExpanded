@@ -91,8 +91,11 @@ namespace KRnD
         public override bool Apply(Part part, UpgradeDefinition definition, int level, UpgradeSnapshot snapshot)
         {
             if (part == null || snapshot == null || !snapshot.Scalars.ContainsKey("mass")) return false;
-            double multiplier = definition.GetMultiplier(level);
-            part.mass = (float)(definition.CalculateValue(snapshot.Scalars["mass"], level) * KRnDModule.SizeFactor(part, 3));
+            KRnDModule module = KRnD.getKRnDModule(part);
+            double multiplier = module != null && module.legacyDryMass
+                ? definition.GetLegacyMultiplier(level) : definition.GetMultiplier(level);
+            part.mass = (float)(UpgradeMath.CalculateValue(snapshot.Scalars["mass"], multiplier,
+                definition.MinimumValue, definition.MaximumValue) * KRnDModule.SizeFactor(part, 3));
             part.prefabMass = part.mass;
             if (part.partInfo != null && part.partInfo.partPrefab == part && part.partInfo.Variants != null)
             {
@@ -122,8 +125,9 @@ namespace KRnD
         public override UpgradePreview CreatePreview(Part part, UpgradeDefinition definition, int currentLevel, int nextLevel, UpgradeSnapshot snapshot)
         {
             if (snapshot == null || !snapshot.Scalars.ContainsKey("mass")) return base.CreatePreview(part, definition, currentLevel, nextLevel, snapshot);
-            double current = definition.CalculateValue(snapshot.Scalars["mass"], currentLevel);
-            double next = definition.CalculateValue(snapshot.Scalars["mass"], nextLevel);
+            double scale = KRnDModule.SizeFactor(part, 3);
+            double current = definition.CalculateValue(snapshot.Scalars["mass"], currentLevel) * scale;
+            double next = definition.CalculateValue(snapshot.Scalars["mass"], nextLevel) * scale;
             return new UpgradePreview(definition.FormatValue(current), definition.FormatValue(next), FormatImprovement(definition, nextLevel), !NearlyEqual(current, next));
         }
     }

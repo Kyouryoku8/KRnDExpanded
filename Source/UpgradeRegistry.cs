@@ -131,7 +131,9 @@ namespace KRnD
                 {
                     if (!adapter.IsApplicable(part, definition)) continue;
                     UpgradeSnapshot snapshot = adapter.CaptureBaseValues(part, definition);
-                    if (snapshot != null) snapshots[definition.Id] = snapshot;
+                    if (snapshot == null) continue;
+                    SetStockCostBasis(definition.Id, snapshot);
+                    snapshots[definition.Id] = snapshot;
                 }
                 catch (Exception ex)
                 {
@@ -141,14 +143,38 @@ namespace KRnD
             return snapshots;
         }
 
+        private static void SetStockCostBasis(string id, UpgradeSnapshot snapshot)
+        {
+            switch (id)
+            {
+                case "transmissionRate":
+                    snapshot.CostBasis = snapshot.Scalars.Values.Where(v => v > 0d).Select(v => 1d / v)
+                        .DefaultIfEmpty(1d).Max();
+                    break;
+                case "labDataCapacity":
+                case "labScienceCapacity":
+                case "labProcessingRate":
+                case "labPowerEfficiency":
+                case "radiatorEfficiency":
+                case "alternatorOutput":
+                case "antennaRange":
+                    snapshot.CostBasis = snapshot.Scalars.Values.DefaultIfEmpty(1d).Max();
+                    break;
+                case "jointStrength":
+                    double force;
+                    if (snapshot.Scalars.TryGetValue("breakingForce", out force)) snapshot.CostBasis = force;
+                    break;
+            }
+        }
+
         public int GetScienceCost(Part part, UpgradeDefinition definition, int nextLevel, UpgradeSnapshot snapshot)
         {
             definition = ResolveDefinition(part, definition);
-            int baseCost = definition.BaseScienceCost;
-            if (definition.CostReference > 0d && snapshot != null)
-            {
-                baseCost = Math.Max(1, (int)Math.Round(baseCost * snapshot.CostBasis / definition.CostReference));
-            }
+            double ratio = definition.CostReference > 0d && snapshot != null
+                ? snapshot.CostBasis / definition.CostReference : 1d;
+            int exponent = definition.Id == KRnDUpgrade.PART_SIZE ? 0 : definition.CostSizeExponent;
+            int baseCost = UpgradeMath.ScaleScienceBaseCost(definition.BaseScienceCost,
+                KRnDModule.SizeFactor(part, exponent), ratio);
             return UpgradeMath.CalculateScienceCost(baseCost, definition.CostScale, nextLevel);
         }
 
@@ -202,7 +228,7 @@ namespace KRnD
 
         private void RegisterLegacyOverrides()
         {
-            legacyOverrides[KRnDUpgrade.JOINT_STIFFNESS] = (d, m) => SetLegacy(d, m.jointStiffness_scienceCost, m.jointStiffness_costScale, 0f, m.jointStiffness_improvement, m.jointStiffness_improvementScale);
+            legacyOverrides[KRnDUpgrade.JOINT_STIFFNESS] = (d, m) => SetLegacy(d, m.jointStiffness_scienceCost, m.jointStiffness_costScale, (float)d.CostReference, m.jointStiffness_improvement, m.jointStiffness_improvementScale);
             legacyOverrides[KRnDUpgrade.PART_SIZE] = (d, m) => SetLegacy(d, m.partSize_scienceCost, m.partSize_costScale, 0f, 1f, 1f);
             legacyOverrides[KRnDUpgrade.ISP_VAC] = (d, m) => SetLegacy(d, m.ispVac_scienceCost, m.ispVac_costScale, 0f, m.ispVac_improvement, m.ispVac_improvementScale);
             legacyOverrides[KRnDUpgrade.ISP_ATM] = (d, m) => SetLegacy(d, m.ispAtm_scienceCost, m.ispAtm_costScale, 0f, m.ispAtm_improvement, m.ispAtm_improvementScale);
@@ -218,7 +244,7 @@ namespace KRnD
             legacyOverrides[KRnDUpgrade.MAX_TEMPERATURE] = (d, m) => SetLegacy(d, m.maxTemperature_scienceCost, m.maxTemperature_costScale, 0f, m.maxTemperature_improvement, m.maxTemperature_improvementScale);
             legacyOverrides[KRnDUpgrade.FUEL_CAPACITY] = (d, m) => SetLegacy(d, m.fuelCapacity_scienceCost, m.fuelCapacity_costScale, m.fuelCapacity_costScaleReference, m.fuelCapacity_improvement, m.fuelCapacity_improvementScale);
             legacyOverrides[KRnDUpgrade.DRILL_EFFICIENCY] = (d, m) => SetLegacy(d, m.harvester_scienceCost, m.harvester_costScale, 0f, m.harvester_improvement, m.harvester_improvementScale);
-            legacyOverrides[KRnDUpgrade.RADIATOR_EFFICIENCY] = (d, m) => SetLegacy(d, m.radiatorEfficiency_scienceCost, m.radiatorEfficiency_costScale, 0f, m.radiatorEfficiency_improvement, m.radiatorEfficiency_improvementScale);
+            legacyOverrides[KRnDUpgrade.RADIATOR_EFFICIENCY] = (d, m) => SetLegacy(d, m.radiatorEfficiency_scienceCost, m.radiatorEfficiency_costScale, (float)d.CostReference, m.radiatorEfficiency_improvement, m.radiatorEfficiency_improvementScale);
         }
     }
 }

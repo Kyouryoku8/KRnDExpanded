@@ -79,8 +79,10 @@ namespace KRnD
                 }
 
                 List<UpgradeDefinition> definitions = UpgradeRegistry.Instance.GetApplicableDefinitions(part);
-                KRnDUpgrade levels;
-                if (!KRnD.upgrades.TryGetValue(KRnD.sanatizePartName(part.name), out levels)) levels = new KRnDUpgrade();
+                KRnDModule selectedModule = KRnD.getKRnDModule(selectedPart);
+                if (selectedModule != null) part = selectedPart;
+                int size = selectedModule == null ? 1 : selectedModule.ResearchSize;
+                KRnDUpgrade levels = KRnD.GetResearch(part);
                 if (definitions.Count == 0)
                 {
                     GUILayout.Label("<b>" + part.partInfo.title + "</b>\nNo registered stock upgrades apply to this part.", labelStyle);
@@ -94,9 +96,9 @@ namespace KRnD
 
                 KRnDModule rndModule = KRnD.getKRnDModule(part);
                 string version = rndModule == null ? "" : rndModule.getVersion();
-                GUILayout.Label("<b>" + part.partInfo.title + (String.IsNullOrEmpty(version) ? "" : " - " + version) + "</b>", labelStyle);
+                GUILayout.Label("<b>" + part.partInfo.title + " (" + size + "×)" + (String.IsNullOrEmpty(version) ? "" : " - " + version) + "</b>", labelStyle);
                 GUILayout.BeginHorizontal();
-                DrawOptions(definitions, levels);
+                DrawOptions(definitions, levels, size);
                 DrawDetails(part, definitions.First(d => String.Equals(d.Id, selectedUpgradeId, StringComparison.OrdinalIgnoreCase)), levels);
                 GUILayout.EndHorizontal();
                 GUILayout.EndVertical();
@@ -108,7 +110,7 @@ namespace KRnD
             }
         }
 
-        private void DrawOptions(List<UpgradeDefinition> definitions, KRnDUpgrade levels)
+        private void DrawOptions(List<UpgradeDefinition> definitions, KRnDUpgrade levels, int size)
         {
             GUILayout.BeginVertical(GUILayout.Width(205), GUILayout.Height(445));
             optionScroll = GUILayout.BeginScrollView(optionScroll, GUILayout.Width(205), GUILayout.Height(445));
@@ -121,7 +123,7 @@ namespace KRnD
                     GUILayout.Space(4);
                     GUILayout.Label("<b>" + category + "</b>", smallLabelStyle);
                 }
-                string caption = definition.DisplayName + "  L" + levels.GetLevel(definition.Id);
+                string caption = definition.DisplayName + "  L" + levels.GetResearchLevel(definition.Id, size);
                 GUIStyle style = buttonStyle;
                 if (GUILayout.Button(caption, style))
                 {
@@ -142,7 +144,7 @@ namespace KRnD
             detailScroll = GUILayout.BeginScrollView(detailScroll, GUILayout.Width(425), GUILayout.Height(370));
             GUILayout.Label("<size=16><b>" + definition.DisplayName + "</b></size>", labelStyle);
             GUILayout.Label(definition.Description, labelStyle);
-            int currentLevel = levels.GetLevel(definition.Id);
+            int currentLevel = levels.GetResearchLevel(definition.Id, KRnD.getKRnDModule(part).ResearchSize);
             int nextLevel = currentLevel + 1;
             if (!UpgradeRegistry.Instance.TryGetAdapter(definition.AdapterId, out adapter) || !KRnD.TryGetSnapshot(part, definition.Id, out snapshot))
             {
