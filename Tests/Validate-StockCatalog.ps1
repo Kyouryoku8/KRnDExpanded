@@ -6,7 +6,7 @@ $projectPath = Join-Path $repo 'Source\KRnd.csproj'
 
 $config = Get-Content -LiteralPath $configPath -Raw
 $nodes = @([regex]::Split($config, '(?m)^KRND_UPGRADE\s*$') | Select-Object -Skip 1)
-if ($nodes.Count -ne 54) { throw "Expected 54 stock definitions; found $($nodes.Count)." }
+if ($nodes.Count -ne 56) { throw "Expected 56 stock definitions; found $($nodes.Count)." }
 
 $ids = @()
 $adapters = @()
@@ -36,9 +36,9 @@ $newIds = @(
     'controlSurfaceResponse','airIntakePerformance','parachuteDrag','lowPressureDeployment',
     'parachuteDeploymentRate','ablatorEfficiency','heatShieldInsulation','wheelMotorOutput',
     'wheelPowerEfficiency','wheelSafeSpeed','brakeTorque','wheelStressTolerance','jointStrength',
-    'manufacturingCost','separationForce','fairingEjectionForce','jointStiffness','partSize'
+    'manufacturingCost','separationForce','fairingEjectionForce','jointStiffness','partSize','experimentYield','labDataYield'
 )
-if ($newIds.Count -ne 39) { throw 'The expected new-ID list must contain exactly 39 entries.' }
+if ($newIds.Count -ne 41) { throw 'The expected new-ID list must contain exactly 41 entries.' }
 foreach ($id in $newIds) { if ($id -notin $ids) { throw "Missing requested stock definition '$id'." } }
 
 $catalog = Get-Content -LiteralPath $catalogPath -Raw

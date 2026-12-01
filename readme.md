@@ -2,7 +2,7 @@
 
 KRnD is a Kerbal Space Program 1.12.x mod that lets career players spend science to improve unlocked parts. This fork uses a configuration-driven registry: upgrade balance and presentation live in `GameData/KRnD/Configs`, while small adapters bind stable upgrade IDs to stock and optional-mod behavior.
 
-The stock catalog contains the original KRnD research categories plus 39 additional categories for propulsion, command, communications, science, resource processing, thermal systems, aerodynamics, parachutes, wheels, structures, costs, staging, and fairings. Wheel Safe Speed is included but disabled because no independent, reliable KSP 1.12 per-wheel damage-speed property could be verified.
+The stock catalog contains the original KRnD research categories plus 41 additional categories for propulsion, command, communications, science, resource processing, thermal systems, aerodynamics, parachutes, wheels, structures, costs, staging, and fairings. Wheel Safe Speed is included but disabled because no independent, reliable KSP 1.12 per-wheel damage-speed property could be verified.
 
 ## Part size and joints
 
@@ -10,6 +10,10 @@ The stock catalog contains the original KRnD research categories plus 39 additio
 - **Joint Stiffness** reduces flex at the attachment to the parent part. **Joint Strength** is a separate upgrade that raises the load required to break the attachment.
 
 Each size has independent performance research. Select the sized part in the editor to see its own levels and prices. Earlier career research carries forward at 1×, and installed parts retain their saved upgrades. Research costs use the selected size's original stats where applicable. Dry Mass research removes 10% of the remaining mass per level by default and has 20 levels.
+
+## Experiment research
+
+Select a part with a stock science experiment in the editor to research **Experiment Yield** or **Lab Data Yield** for that size. Experiment Yield increases the science data in newly generated reports, subject to the usual science cap and transmission fraction. Lab Data Yield increases the value of a new report when sent to a lab. Research applies when the experiment generates the report.
 
 ## Requirements
 

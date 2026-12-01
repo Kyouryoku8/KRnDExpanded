@@ -6,6 +6,10 @@
 
 ![KRnD](http://i.imgur.com/IFZ3Tvn.png)
 
+## Experiment research
+
+Select a part with a stock science experiment in the editor to research **Experiment Yield** or **Lab Data Yield** for that size. Experiment Yield increases the science data in newly generated reports, subject to the usual science cap and transmission fraction. Lab Data Yield increases the value of a new report when sent to a lab. Research applies when the experiment generates the report.
+
 ## Requirements
 
 + [Module Manager](https://github.com/sarbian/ModuleManager)

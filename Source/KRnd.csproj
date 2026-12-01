@@ -60,6 +60,7 @@
     <Compile Include="InstallChecker.cs" />
     <Compile Include="IUpgradeAdapter.cs" />
     <Compile Include="GenericUpgradeAdapters.cs" />
+    <Compile Include="ExperimentYieldAdapter.cs" />
     <Compile Include="KRnD.cs" />
     <Compile Include="KRnDModule.cs" />
     <Compile Include="KRnDPartSize.cs" />

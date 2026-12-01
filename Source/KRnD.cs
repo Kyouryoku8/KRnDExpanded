@@ -142,17 +142,38 @@ namespace KRnD
             for (int i = 0; i < PartLoader.LoadedPartsList.Count; i++)
             {
                 AvailablePart availablePart = PartLoader.LoadedPartsList[i];
-                try
-                {
-                    if (updatePart(availablePart.partPrefab, true)) updated++;
-                    RefreshAvailablePartInfo(availablePart);
-                }
-                catch (Exception ex)
-                {
-                    Log.Error("[KRnD] Catalog refresh failed for part '" + availablePart.name + "': " + ex);
-                }
+                if (RefreshCatalogPart(availablePart)) updated++;
             }
             return updated;
+        }
+
+        private static bool RefreshCatalogPart(AvailablePart availablePart)
+        {
+            try
+            {
+                bool applied = updatePart(availablePart.partPrefab, true);
+                RefreshAvailablePartInfo(availablePart);
+                return applied;
+            }
+            catch (Exception ex)
+            {
+                Log.Error("[KRnD] Catalog refresh failed for part '" + availablePart.name + "': " + ex);
+                return false;
+            }
+        }
+
+        private static void RefreshResearchedEditorParts(string partName, int size, bool sizeUnlock)
+        {
+            if (EditorLogic.fetch == null || EditorLogic.fetch.ship == null) return;
+            foreach (Part candidate in EditorLogic.fetch.ship.parts)
+            {
+                if (!String.Equals(sanatizePartName(candidate.name), partName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                KRnDModule module = getKRnDModule(candidate);
+                if (module == null) continue;
+                if (sizeUnlock) module.RefreshPartSizeMenu();
+                else if (module.ResearchSize == size) updatePart(candidate, true);
+            }
         }
 
         public static void updateEditorVessel(Part rootPart = null)
@@ -189,6 +210,7 @@ namespace KRnD
         {
             error = null;
             if (part == null) { error = "No part is selected."; return false; }
+            var timer = System.Diagnostics.Stopwatch.StartNew();
             UpgradeDefinition stored;
             if (!UpgradeRegistry.Instance.TryGetDefinition(upgradeId, out stored) || !stored.Enabled)
             {
@@ -253,15 +275,29 @@ namespace KRnD
             }
 
             upgrades[partName] = updated;
-            updateGlobalParts();
-            updateEditorVessel();
-            if (EditorLogic.fetch != null && EditorLogic.fetch.ship != null)
+            bool sizeUnlock = definition.Id == KRnDUpgrade.PART_SIZE;
+            double purchaseMs = timer.Elapsed.TotalMilliseconds;
+            timer.Restart();
+            if (size == 1 || sizeUnlock) RefreshCatalogPart(part.partInfo);
+            double catalogMs = timer.Elapsed.TotalMilliseconds;
+            timer.Restart();
+            if (HighLogic.LoadedSceneIsEditor)
+                RefreshResearchedEditorParts(partName, size, sizeUnlock);
+            else if (HighLogic.LoadedSceneIsFlight && !sizeUnlock)
+                updateVessel(FlightGlobals.ActiveVessel);
+            double partsMs = timer.Elapsed.TotalMilliseconds;
+            timer.Restart();
+            if (HighLogic.LoadedSceneIsEditor && !sizeUnlock && EditorLogic.fetch != null && EditorLogic.fetch.ship != null)
             {
                 try { GameEvents.onEditorShipModified.Fire(EditorLogic.fetch.ship); }
                 catch (Exception ex) { Log.Warning("[KRnD] Editor cost refresh event failed: " + ex); }
             }
-            if (FlightGlobals.ActiveVessel != null) updateVessel(FlightGlobals.ActiveVessel);
+            double eventMs = timer.Elapsed.TotalMilliseconds;
+            timer.Restart();
             ResearchAndDevelopment.Instance.AddScience(-cost, TransactionReasons.RnDTechResearch);
+            Log.Info(String.Format(CultureInfo.InvariantCulture,
+                "[KRnD] Research {0} on {1} ({2}x): purchase {3:F1} ms, catalog {4:F1} ms, parts {5:F1} ms, editor event {6:F1} ms, science event {7:F1} ms.",
+                definition.Id, partName, size, purchaseMs, catalogMs, partsMs, eventMs, timer.Elapsed.TotalMilliseconds));
             return true;
         }
 
@@ -362,6 +398,7 @@ namespace KRnD
                 GameEvents.onVesselChange.Add(OnVesselChange);
                 GameEvents.onEditorPartEvent.Add(EditorPartEvent);
                 GameEvents.onVariantApplied.Add(OnVariantApplied);
+                GameEvents.OnExperimentDeployed.Add(ExperimentYieldAdapter.OnExperimentDeployed);
                 initialized = true;
             }
             catch (Exception ex)
@@ -376,6 +413,7 @@ namespace KRnD
             GameEvents.onVesselChange.Remove(OnVesselChange);
             GameEvents.onEditorPartEvent.Remove(EditorPartEvent);
             GameEvents.onVariantApplied.Remove(OnVariantApplied);
+            GameEvents.OnExperimentDeployed.Remove(ExperimentYieldAdapter.OnExperimentDeployed);
             initialized = false;
         }
 

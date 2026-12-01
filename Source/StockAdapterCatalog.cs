@@ -90,6 +90,7 @@ namespace KRnD
             }, "ElectricCharge"));
 
             // Communications and science.
+            registry.RegisterAdapter(new ExperimentYieldAdapter("stockExperimentYield"));
             registry.RegisterAdapter(new CompositeAdapter("stockAntennaPower",
                 new TypedModuleScalarAdapter<ModuleDataTransmitter>("stockAntennaPower", new[]
                 {
