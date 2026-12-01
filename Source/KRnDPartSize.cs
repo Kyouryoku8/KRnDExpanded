@@ -18,7 +18,6 @@ namespace KRnD
         public float partSize_costScale = 2f;
 
         private int appliedSize = 1;
-        internal bool HasResized { get; private set; }
 
         internal bool CanResize
         {
@@ -42,7 +41,7 @@ namespace KRnD
                 KRnDUpgrade upgrade;
                 if (KRnD.upgrades != null &&
                     KRnD.upgrades.TryGetValue(KRnD.sanatizePartName(part.name), out upgrade))
-                    return upgrade.unlockedSize;
+                    return 1 + Math.Min(MaxPartSize - 1, upgrade.GetLevel(KRnDUpgrade.PART_SIZE));
                 return 1;
             }
         }
@@ -150,8 +149,6 @@ namespace KRnD
             part.CoMOffset *= linear;
             part.CoPOffset *= linear;
             part.CoLOffset *= linear;
-            part.breakingForce *= area;
-            part.breakingTorque *= volume;
             part.explosionPotential *= volume;
 
             foreach (AttachNode node in part.attachNodes)
@@ -186,7 +183,6 @@ namespace KRnD
 
             ScaleModuleProperties(linear, area, volume);
             appliedSize = partSize;
-            HasResized = true;
         }
 
         private void ScaleNode(AttachNode node, float scale, bool moveAttachedParts)
@@ -212,42 +208,18 @@ namespace KRnD
             foreach (PartModule module in part.Modules)
             {
                 var generator = module as ModuleGenerator;
-                if (generator != null)
+                if (generator != null && generator.resHandler != null)
                 {
                     foreach (ModuleResource input in generator.resHandler.inputResources)
                         input.rate *= volume;
                 }
 
-                var converter = module as ModuleResourceConverter;
-                if (converter != null)
-                {
-                    for (int i = 0; i < converter.inputList.Count; i++)
-                    {
-                        ResourceRatio input = converter.inputList[i];
-                        input.Ratio *= volume;
-                        converter.inputList[i] = input;
-                    }
-                    converter.DirtyFlag = true;
-                }
+                var engine = module as ModuleEngines;
+                if (engine != null) engine.minFuelFlow *= volume;
 
-                // KSP's stock lab can process and store more data without multiplying a
-                // single experiment's science reward. Scale the running power draw as well.
                 if (module.moduleName == "ModuleScienceLab")
-                {
-                    ScaleNumber(module, "dataStorage", volume);
                     ScaleNumber(module, "interactionRange", linear);
-                }
-                if (module.moduleName == "ModuleScienceConverter")
-                {
-                    ScaleNumber(module, "powerRequirement", volume);
-                    ScaleNumber(module, "scienceCap", volume);
-                    ScaleNumber(module, "dataProcessingMultiplier", volume);
-                }
-                if (module.moduleName == "ModuleResourceIntake")
-                    ScaleNumber(module, "area", area);
-                if (module.moduleName == "ModuleDataTransmitter")
-                    ScaleNumber(module, "antennaPower", area);
-                if (module.moduleName == "ModuleLiftingSurface" || module.moduleName == "ModuleControlSurface")
+                if (module is ModuleControlSurface)
                     ScaleNumber(module, "deflectionLiftCoeff", area);
                 if (module.moduleName == "ModuleDockingNode")
                 {
@@ -256,26 +228,10 @@ namespace KRnD
                     ScaleNumber(module, "acquireForce", area);
                     ScaleNumber(module, "undockEjectionForce", area);
                 }
-                if (module.moduleName == "ModuleDecouple" || module.moduleName == "ModuleAnchoredDecoupler")
-                    ScaleNumber(module, "ejectionForce", volume);
-                if (module.moduleName == "ModuleAlternator")
-                {
-                    ScaleNumber(module, "outputRate", volume);
-                    if (module.resHandler != null)
-                        foreach (ModuleResource output in module.resHandler.outputResources)
-                            output.rate *= volume;
-                }
                 if (module.moduleName == "ModuleResourceHarvester")
                     ScaleNumber(module, "ImpactRange", linear);
-                if (module.moduleName == "ModuleActiveRadiator" && module.resHandler != null)
-                    foreach (ModuleResource input in module.resHandler.inputResources)
-                        input.rate *= area;
-                if (module.moduleName == "ModuleReactionWheel")
-                {
-                    if (module.resHandler != null)
-                        foreach (ModuleResource input in module.resHandler.inputResources)
-                            input.rate *= volume;
-                }
+                if (module.moduleName == "ModuleAlternator")
+                    ScaleNumber(module, "outputRate", volume);
             }
         }
 
@@ -293,24 +249,14 @@ namespace KRnD
                 field.SetValue(module, Mathf.RoundToInt((int)field.GetValue(module) * factor));
         }
 
-        internal void UpdateOtherResourceCapacities(PartStats baseline, PartResource electricCharge,
-            List<PartResource> fuelResources)
+        internal static double SizeFactor(Part part, int exponent)
         {
-            foreach (PartResource resource in part.Resources)
-            {
-                if (resource == electricCharge || (fuelResources != null && fuelResources.Contains(resource)))
-                    continue;
-                double capacity;
-                if (!baseline.resourceCapacities.TryGetValue(resource.resourceName, out capacity))
-                    continue;
-                // Preserve absolute amounts in flight and respect fill sliders in the editor.
-                double previousCapacity = resource.maxAmount;
-                capacity *= PartVolumeScale;
-                if (!HighLogic.LoadedSceneIsFlight && previousCapacity > 0)
-                    resource.amount *= capacity / previousCapacity;
-                resource.maxAmount = capacity;
-                resource.amount = Math.Min(resource.amount, capacity);
-            }
+            if (exponent == 0) return 1d;
+            KRnDModule module = KRnD.getKRnDModule(part);
+            if (module == null) return 1d;
+            if (exponent == 1) return module.appliedSize;
+            if (exponent == 2) return module.PartAreaScale;
+            return module.PartVolumeScale;
         }
 
         public float GetModuleCost(float defaultCost, ModifierStagingSituation situation)
@@ -351,6 +297,61 @@ namespace KRnD
         public ModifierChangeWhen GetModuleCostChangeWhen()
         {
             return ModifierChangeWhen.CONSTANTLY;
+        }
+    }
+    internal sealed class PartSizeResearchAdapter : UpgradeAdapterBase
+    {
+        public PartSizeResearchAdapter(string id) : base(id) { }
+
+        public override bool IsApplicable(Part part, UpgradeDefinition definition)
+        {
+            KRnDModule module = KRnD.getKRnDModule(part);
+            return module != null && module.CanResize;
+        }
+
+        public override UpgradeSnapshot CaptureBaseValues(Part part, UpgradeDefinition definition)
+        {
+            return new UpgradeSnapshot();
+        }
+
+        public override bool Apply(Part part, UpgradeDefinition definition, int level, UpgradeSnapshot snapshot)
+        {
+            // Research unlocks a tier. The placed part retains its chosen geometry.
+            return IsApplicable(part, definition);
+        }
+
+        public override UpgradePreview CreatePreview(Part part, UpgradeDefinition definition, int currentLevel,
+            int nextLevel, UpgradeSnapshot snapshot)
+        {
+            int current = 1 + Math.Min(currentLevel, KRnDModule.MaxPartSize - 1);
+            int next = 1 + Math.Min(nextLevel, KRnDModule.MaxPartSize - 1);
+            return new UpgradePreview(current + "×", next + "×",
+                next * next + "× area, " + next * next * next + "× volume", current != next);
+        }
+    }
+
+    internal sealed class JointStiffnessAdapter : UpgradeAdapterBase
+    {
+        public JointStiffnessAdapter(string id) : base(id) { }
+
+        public override bool IsApplicable(Part part, UpgradeDefinition definition)
+        {
+            return KRnD.getKRnDModule(part) != null;
+        }
+
+        public override UpgradeSnapshot CaptureBaseValues(Part part, UpgradeDefinition definition)
+        {
+            var snapshot = new UpgradeSnapshot();
+            snapshot.Scalars["springMultiplier"] = 1d;
+            return snapshot;
+        }
+
+        public override bool Apply(Part part, UpgradeDefinition definition, int level, UpgradeSnapshot snapshot)
+        {
+            KRnDModule module = KRnD.getKRnDModule(part);
+            if (module == null) return false;
+            module.jointStiffnessFactor = (float)definition.GetMultiplier(level);
+            return true;
         }
     }
 }

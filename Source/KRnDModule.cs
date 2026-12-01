@@ -11,6 +11,7 @@ namespace KRnD
     [KSPModule("R&D")]
     public partial class KRnDModule : PartModule, IPartCostModifier, IPartMassModifier
     {
+        private KRnDUpgrade upgradeLevels = new KRnDUpgrade();
         // Version of this part (just for show):
         [KSPField(guiActive = true, guiName = "R&D", guiUnits = "", guiFormat = "", isPersistant = false)]
         public String moduleVersion;
@@ -34,12 +35,6 @@ namespace KRnD
             new Dictionary<ConfigurableJoint, float>();
         private PartJoint trackedAttachment;
 
-        public float GetJointStiffnessFactor(int level)
-        {
-            return 1f + KRnD.calculateImprovementFactor(jointStiffness_improvement,
-                jointStiffness_improvementScale, Math.Max(0, level));
-        }
-
         private void FixedUpdate()
         {
             if (!HighLogic.LoadedSceneIsFlight || part == null ||
@@ -55,7 +50,7 @@ namespace KRnD
             if (attachment == null || attachment.joints == null || part.parent == null || part.packed)
                 return;
 
-            float factor = GetJointStiffnessFactor(jointStiffness_upgrades);
+            float factor = jointStiffnessFactor;
             foreach (ConfigurableJoint joint in attachment.joints)
             {
                 if (joint == null)
@@ -99,6 +94,8 @@ namespace KRnD
             spring.damper *= damperRatio;
             return spring;
         }
+
+        internal float jointStiffnessFactor = 1f;
 
         // ISP Vac
         [KSPField(isPersistant = true)]
@@ -319,208 +316,128 @@ namespace KRnD
 
         public String getVersion()
         {
-            int upgrades =
-                this.dryMass_upgrades +
-                this.jointStiffness_upgrades +
-                this.fuelFlow_upgrades +
-                this.ispVac_upgrades +
-                this.ispAtm_upgrades +
-                this.torque_upgrades +
-                this.chargeRate_upgrades +
-                this.crashTolerance_upgrades +
-                this.batteryCharge_upgrades +
-                this.generatorEfficiency_upgrades +
-                this.converterEfficiency_upgrades +
-                this.parachuteStrength_upgrades +
-                this.maxTemperature_upgrades +
-                this.fuelCapacity_upgrades +
-                //this.antPower_upgrades + // WIP
-                this.harvester_upgrades +
-                this.radiatorEfficiency_upgrades;
-            if (upgrades == 0) return "";
-            return "Mk " + ToRoman(upgrades + 1); // Mk I is the part without upgrades, Mk II the first upgraded version.
+            int count = getCurrentUpgrades().UpgradeLevels.Values.Sum();
+            return count == 0 ? "" : "Mk " + ToRoman(count + 1);
+        }
+
+        public int GetUpgradeLevel(string id)
+        {
+            MigrateLegacyFields();
+            return upgradeLevels.GetLevel(id);
+        }
+
+        public void SetUpgradeLevels(KRnDUpgrade levels)
+        {
+            upgradeLevels = levels == null ? new KRnDUpgrade() : levels.clone();
+            SyncLegacyFields();
+            UpdateVersionField();
+        }
+
+        public KRnDUpgrade getCurrentUpgrades()
+        {
+            MigrateLegacyFields();
+            return upgradeLevels.clone();
+        }
+
+        public override void OnLoad(ConfigNode node)
+        {
+            base.OnLoad(node);
+            MigrateLegacyFields();
+            KRnDUpgrade stored = KRnDUpgrade.createFromConfigNode(node);
+            upgradeLevels.MergeFrom(stored);
+            SyncLegacyFields();
+        }
+
+        public override void OnSave(ConfigNode node)
+        {
+            MigrateLegacyFields();
+            SyncLegacyFields();
+            base.OnSave(node);
+            upgradeLevels.AddUpgradeNodes(node);
         }
 
         public override void OnStart(PartModule.StartState state)
         {
+            base.OnStart(state);
             InitializePartSize();
-            this.moduleVersion = getVersion();
-            if (this.moduleVersion == "")
-            {
-                this.Fields[nameof(moduleVersion)].guiActive = false;
-            }
-            else
-            {
-                this.Fields[nameof(moduleVersion)].guiActive = true;
-            }
+            UpdateVersionField();
         }
 
-        public void Start()
-        {
-            GameEvents.onVariantApplied.Add(this.OnVariantApplied);
-        }
-        // Returns the upgrade-stats which this module represents.
-        public KRnDUpgrade getCurrentUpgrades()
-        {
-            KRnDUpgrade upgrades = new KRnDUpgrade();
-            upgrades.dryMass = this.dryMass_upgrades;
-            upgrades.jointStiffness = this.jointStiffness_upgrades;
-            upgrades.fuelFlow = this.fuelFlow_upgrades;
-            upgrades.ispVac = this.ispVac_upgrades;
-            upgrades.ispAtm = this.ispAtm_upgrades;
-            upgrades.torque = this.torque_upgrades;
-            upgrades.chargeRate = this.chargeRate_upgrades;
-            upgrades.crashTolerance = this.crashTolerance_upgrades;
-            upgrades.batteryCharge = this.batteryCharge_upgrades;
-            upgrades.generatorEfficiency = this.generatorEfficiency_upgrades;
-            upgrades.converterEfficiency = this.converterEfficiency_upgrades;
-            upgrades.parachuteStrength = this.parachuteStrength_upgrades;
-            upgrades.maxTemperature = this.maxTemperature_upgrades;
-            upgrades.fuelCapacity = this.fuelCapacity_upgrades;
-            //upgrades.antPower = this.antPower_upgrades; // WIP
-            upgrades.harvester = this.harvester_upgrades;
-            upgrades.radiatorEfficiency = this.radiatorEfficiency_upgrades;
-            return upgrades;
-        }
+        public override string GetModuleDisplayName() { return "R & D Upgrades"; }
 
-
-        public override string GetModuleDisplayName()
-        {
-            return "R & D  Upgrades";
-        }
-#if true
         public static string GetInfo(Part part)
         {
-            float currentImprovement;
-
-            KRnDUpgrade upgrade;
-            if (!KRnD.upgrades.TryGetValue(part.name, out upgrade))
-                return "none";
-
-            var rndModule = KRnD.getKRnDModule(part);
-            KRnDUpgrade currentUpgrade;
-            if (!KRnD.upgrades.TryGetValue(part.name, out currentUpgrade)) currentUpgrade = new KRnDUpgrade();
-
-            List<string> u = new List<string>();
-            if (upgrade.unlockedSize > 1)
-                u.Add("Part Size: 1×–" + upgrade.unlockedSize + "× unlocked");
-            if (upgrade.jointStiffness > 0)
-            {
-                currentImprovement = rndModule.GetJointStiffnessFactor(upgrade.jointStiffness) - 1f;
-                u.Add("Joint Stiffness: Level: " + upgrade.jointStiffness + ", " +
-                    currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (upgrade.ispVac > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.ispVac_improvement, rndModule.ispVac_improvementScale, currentUpgrade.ispVac);
-                u.Add("Vacuum ISP: Level: " + upgrade.ispVac.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (upgrade.ispAtm > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.ispAtm_improvement, rndModule.ispAtm_improvementScale, currentUpgrade.ispAtm);
-                u.Add("ASL ISP: Level: " + upgrade.ispAtm.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (upgrade.dryMass > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.dryMass_improvement, rndModule.dryMass_improvementScale, currentUpgrade.dryMass);
-                u.Add("Dry Mass: Level: " + upgrade.dryMass.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (upgrade.fuelFlow > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.fuelFlow_improvement, rndModule.fuelFlow_improvementScale, currentUpgrade.fuelFlow);
-                u.Add("Fuel Flow: Level: " + upgrade.fuelFlow.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (upgrade.torque > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.torque_improvement, rndModule.torque_improvementScale, currentUpgrade.torque);
-                u.Add("Torque: Level: " + upgrade.torque.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            // WIP
-            //if (upgrade.antPower > 0)
-            //{
-            //    currentImprovement = KRnD.calculateImprovementFactor(rndModule.antPower_improvement, rndModule.antPower_improvementScale, currentUpgrade.antPower);
-            //    u.Add("Antenna Power: Level: " + upgrade.antPower.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            //}
-            if (upgrade.harvester > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.harvester_improvement, rndModule.harvester_improvementScale, currentUpgrade.harvester);
-                u.Add("Drill Efficiency: Level: " + upgrade.harvester.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (upgrade.radiatorEfficiency > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.radiatorEfficiency_improvement, rndModule.radiatorEfficiency_improvementScale, currentUpgrade.radiatorEfficiency);
-                u.Add("Radiator Efficiency: Level: " + upgrade.radiatorEfficiency.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (upgrade.chargeRate > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.chargeRate_improvement, rndModule.chargeRate_improvementScale, currentUpgrade.chargeRate);
-                u.Add("Charge Rate: Level: " + upgrade.chargeRate.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (upgrade.crashTolerance > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.crashTolerance_improvement, rndModule.crashTolerance_improvementScale, currentUpgrade.crashTolerance);
-                u.Add("Crash Tolerance: Level: " + upgrade.crashTolerance.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (upgrade.batteryCharge > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.batteryCharge_improvement, rndModule.batteryCharge_improvementScale, currentUpgrade.batteryCharge);
-                u.Add("Battery Chrg: Level: " + upgrade.batteryCharge.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (upgrade.generatorEfficiency > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.generatorEfficiency_improvement, rndModule.generatorEfficiency_improvementScale, currentUpgrade.generatorEfficiency);
-                u.Add("Generator Eff.: Level: " + upgrade.generatorEfficiency.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (upgrade.converterEfficiency > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.converterEfficiency_improvement, rndModule.converterEfficiency_improvementScale, currentUpgrade.converterEfficiency);
-                u.Add("Converter Efficiency: Level: " + upgrade.converterEfficiency.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (upgrade.parachuteStrength > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.parachuteStrength_improvement, rndModule.parachuteStrength_improvementScale, currentUpgrade.parachuteStrength);
-                u.Add("Chute Strh: Level: " + upgrade.parachuteStrength.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (upgrade.maxTemperature > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.maxTemperature_improvement, rndModule.maxTemperature_improvementScale, currentUpgrade.maxTemperature);
-                u.Add("Max Temp: Level: " + upgrade.maxTemperature.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (upgrade.ispVac > 0)
-            {
-                currentImprovement = KRnD.calculateImprovementFactor(rndModule.fuelCapacity_improvement, rndModule.fuelCapacity_improvementScale, currentUpgrade.fuelCapacity);
-                u.Add("Fuel Capacity: Level: " + upgrade.fuelCapacity.ToString() + ", " + currentImprovement.ToString("+0.##%;-0.##%;-"));
-            }
-            if (u.Count == 0)
-                return "No upgrades applied";
-
-
-            return String.Join("\n", u);
+            if (part == null) return "No upgrades applied";
+            KRnDUpgrade levels;
+            if (!KRnD.upgrades.TryGetValue(KRnD.sanatizePartName(part.name), out levels)) return "No upgrades applied";
+            return FormatUpgradeInfo(part, levels);
         }
-        public override string GetInfo()
+
+        private static string FormatUpgradeInfo(Part part, KRnDUpgrade levels)
         {
-            return GetInfo(this.part);
-        }
-
-        private void OnVariantApplied(Part p, PartVariant pv)
-        {
-            if (p == null || p.partInfo.partPrefab == null || p != this.part) return;
-
-            Log.Info("KRnDModule.OnVariantApplied, part: " + p.partInfo.title + ", " + p.name);
-            String partName = KRnD.sanatizePartName(p.name);
-
-            if (KRnD.originalStats.TryGetValue(partName, out PartStats partStats))
+            var lines = new List<string>();
+            foreach (UpgradeDefinition stored in UpgradeRegistry.Instance.GetApplicableDefinitions(part))
             {
-                if (partStats.kRnDVariants != null && partStats.kRnDVariants.TryGetValue(pv.Name, out KRnDVariant kv))
-                {
-                    partStats.currentVariant = pv.Name;
-                    partStats.currentVariantMass = kv.mass;
-                    this.part.partInfo.variant = pv; // ??? why doesn't KSP do this
-                }
+                int level = levels.GetLevel(stored.Id);
+                if (level <= 0) continue;
+                UpgradeDefinition definition = UpgradeRegistry.Instance.ResolveDefinition(part, stored);
+                double improvement = definition.GetMultiplier(level) - 1d;
+                lines.Add(definition.DisplayName + ": Level " + level + ", " + improvement.ToString("+0.##%;-0.##%;0%"));
             }
-            else throw new Exception("no original-stats for part '" + partName + "'");
+            return lines.Count == 0 ? "No upgrades applied" : String.Join("\n", lines.ToArray());
         }
 
-#endif
+        public override string GetInfo() { return part == null ? "No upgrades applied" : FormatUpgradeInfo(part, getCurrentUpgrades()); }
+
+        private void UpdateVersionField()
+        {
+            moduleVersion = getVersion();
+            if (Fields != null && Fields.Count > 0) Fields[nameof(moduleVersion)].guiActive = moduleVersion != "";
+        }
+
+        private void MigrateLegacyFields()
+        {
+            MergeLegacy(KRnDUpgrade.JOINT_STIFFNESS, jointStiffness_upgrades);
+            MergeLegacy(KRnDUpgrade.ISP_VAC, ispVac_upgrades);
+            MergeLegacy(KRnDUpgrade.ISP_ATM, ispAtm_upgrades);
+            MergeLegacy(KRnDUpgrade.DRY_MASS, dryMass_upgrades);
+            MergeLegacy(KRnDUpgrade.FUEL_FLOW, fuelFlow_upgrades);
+            MergeLegacy(KRnDUpgrade.TORQUE, torque_upgrades);
+            MergeLegacy(KRnDUpgrade.CHARGE_RATE, chargeRate_upgrades);
+            MergeLegacy(KRnDUpgrade.CRASH_TOLERANCE, crashTolerance_upgrades);
+            MergeLegacy(KRnDUpgrade.BATTERY_CHARGE, batteryCharge_upgrades);
+            MergeLegacy(KRnDUpgrade.GENERATOR_EFFICIENCY, generatorEfficiency_upgrades);
+            MergeLegacy(KRnDUpgrade.CONVERTER_EFFICIENCY, converterEfficiency_upgrades);
+            MergeLegacy(KRnDUpgrade.PARACHUTE_STRENGTH, parachuteStrength_upgrades);
+            MergeLegacy(KRnDUpgrade.MAX_TEMPERATURE, maxTemperature_upgrades);
+            MergeLegacy(KRnDUpgrade.FUEL_CAPACITY, fuelCapacity_upgrades);
+            MergeLegacy(KRnDUpgrade.DRILL_EFFICIENCY, harvester_upgrades);
+            MergeLegacy(KRnDUpgrade.RADIATOR_EFFICIENCY, radiatorEfficiency_upgrades);
+        }
+
+        private void MergeLegacy(string id, int level)
+        {
+            if (level > upgradeLevels.GetLevel(id)) upgradeLevels.SetLevel(id, level);
+        }
+
+        private void SyncLegacyFields()
+        {
+            jointStiffness_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.JOINT_STIFFNESS);
+            ispVac_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.ISP_VAC);
+            ispAtm_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.ISP_ATM);
+            dryMass_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.DRY_MASS);
+            fuelFlow_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.FUEL_FLOW);
+            torque_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.TORQUE);
+            chargeRate_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.CHARGE_RATE);
+            crashTolerance_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.CRASH_TOLERANCE);
+            batteryCharge_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.BATTERY_CHARGE);
+            generatorEfficiency_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.GENERATOR_EFFICIENCY);
+            converterEfficiency_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.CONVERTER_EFFICIENCY);
+            parachuteStrength_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.PARACHUTE_STRENGTH);
+            maxTemperature_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.MAX_TEMPERATURE);
+            fuelCapacity_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.FUEL_CAPACITY);
+            harvester_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.DRILL_EFFICIENCY);
+            radiatorEfficiency_upgrades = upgradeLevels.GetLevel(KRnDUpgrade.RADIATOR_EFFICIENCY);
+        }
     }
 }
