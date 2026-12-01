@@ -10,6 +10,12 @@
 
 + [Module Manager](https://github.com/sarbian/ModuleManager)
 
+## Install or update
+
+Merge the repository's `GameData/KRnD` directory into your KSP installation's `GameData/KRnD`, then place the compiled `KRnD.dll` in `GameData/KRnD/Plugins`. The install ZIP already includes the DLL in that location. [GitHub releases](https://github.com/Kyouryoku8/KRnDExpanded/releases)
+
+Preserve unrelated user-created config files when merging. KRnD's install files are all under `GameData/KRnD`, so the merge leaves RemoteTech, SCANsat, and RealChute files untouched.
+
 ## Status 
 
 Licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0)
