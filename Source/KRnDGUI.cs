@@ -31,6 +31,7 @@ namespace KRnD
         public static Part selectedPart = null;
 
         private int selectedUpgradeOption = 0;
+        private Vector2 upgradeOptionsScroll;
 
         static ToolbarControl toolbarControl = null;
         internal const string MODID = "KRnD_NS";
@@ -139,6 +140,34 @@ namespace KRnD
             {
                 Debug.LogError("[KRnD] UpgradeIspAtm(): " + e.ToString());
             }
+            return 0;
+        }
+
+        private static int ResearchPartSize(Part part)
+        {
+            string name = KRnD.sanatizePartName(part.name);
+            KRnDUpgrade store;
+            if (!KRnD.upgrades.TryGetValue(name, out store))
+            {
+                store = new KRnDUpgrade();
+                KRnD.upgrades.Add(name, store);
+            }
+            if (store.unlockedSize < KRnDModule.MaxPartSize)
+                store.unlockedSize++;
+            return 0;
+        }
+
+        private static int UpgradeJointStiffness(Part part)
+        {
+            KRnDUpgrade store;
+            if (!KRnD.upgrades.TryGetValue(part.name, out store))
+            {
+                store = new KRnDUpgrade();
+                KRnD.upgrades.Add(part.name, store);
+            }
+            store.jointStiffness++;
+            KRnD.updateGlobalParts();
+            KRnD.updateEditorVessel();
             return 0;
         }
 
@@ -477,6 +506,10 @@ namespace KRnD
                 if (landingLegModule != null) info += "<b>Crash Tolerance:</b> " + part.crashTolerance.ToString("0.#### m/s") + "\n";
                 if (electricChargeResource != null) info += "<b>Electric Charge:</b> " + electricChargeResource.maxAmount.ToString() + "\n";
 
+                KRnDModule research = KRnD.getKRnDModule(part);
+                info += "<b>Joint Stiffness:</b> " +
+                    research.GetJointStiffnessFactor(upgradesToApply.jointStiffness).ToString("0.##") + "×\n";
+
                 // Fuels:
                 if (fuelResources != null)
                 {
@@ -674,6 +707,8 @@ namespace KRnD
 
                 List<String> options = new List<String>();
                 options.Add("Dry Mass");
+                options.Add("Joint Stiffness");
+                if (rndModule.CanResize) options.Add("Part Size");
                 options.Add("Max Temp");
                 if (engineModules != null || rcsModule)
                 {
@@ -727,7 +762,10 @@ namespace KRnD
                     options.Add("Radiator");
                 }
                 if (this.selectedUpgradeOption >= options.Count) this.selectedUpgradeOption = 0;
+                upgradeOptionsScroll = GUILayout.BeginScrollView(upgradeOptionsScroll, false, false,
+                    GUILayout.Height(optionsHeight));
                 this.selectedUpgradeOption = GUILayout.SelectionGrid(this.selectedUpgradeOption, options.ToArray(), 1, buttonStyle);
+                GUILayout.EndScrollView();
                 GUILayout.EndArea();
 
                 String selectedUpgradeOption = options.ToArray()[this.selectedUpgradeOption];
@@ -767,6 +805,17 @@ namespace KRnD
                             currentImprovement = KRnD.calculateImprovementFactor(rndModule.fuelFlow_improvement, rndModule.fuelFlow_improvementScale, currentUpgrade.fuelFlow);
                             nextImprovement = KRnD.calculateImprovementFactor(rndModule.fuelFlow_improvement, rndModule.fuelFlow_improvementScale, nextUpgrade.fuelFlow);
                             scienceCost = KRnD.calculateScienceCost(rndModule.fuelFlow_scienceCost, rndModule.fuelFlow_costScale, nextUpgrade.fuelFlow);
+                        }
+                        break;
+                    case "Joint Stiffness":
+                        {
+                            upgradeFunction = UpgradeJointStiffness;
+                            currentUpgradeCount = currentUpgrade.jointStiffness;
+                            nextUpgradeCount = ++nextUpgrade.jointStiffness;
+                            currentImprovement = rndModule.GetJointStiffnessFactor(currentUpgradeCount) - 1f;
+                            nextImprovement = rndModule.GetJointStiffnessFactor(nextUpgradeCount) - 1f;
+                            scienceCost = KRnD.calculateScienceCost(rndModule.jointStiffness_scienceCost,
+                                rndModule.jointStiffness_costScale, nextUpgradeCount);
                         }
                         break;
                     case "Dry Mass":
@@ -924,17 +973,40 @@ namespace KRnD
                             scienceCost = KRnD.calculateScienceCost(rndModule.maxTemperature_scienceCost, rndModule.maxTemperature_costScale, nextUpgrade.maxTemperature);
                         }
                         break;
+                    case "Part Size":
+                        break;
                     default:
                         new Exception("unexpected option '" + selectedUpgradeOption + "'");
                         break;
                 }
 
-                String newInfo = getPartInfo(part, nextUpgrade); // Calculate part-info if the selected stat was upgraded.
-                newInfo = highlightChanges(currentInfo, newInfo);
+                bool sizeResearch = selectedUpgradeOption == "Part Size";
+                String newInfo;
+                if (sizeResearch)
+                {
+                    currentUpgradeCount = currentUpgrade.unlockedSize;
+                    nextUpgradeCount = Mathf.Min(currentUpgradeCount + 1, KRnDModule.MaxPartSize);
+                    currentInfo = "Unlocked through " + currentUpgradeCount + "×. Choose an unlocked size in the part's editor action menu.";
+                    newInfo = "Maximum size researched.";
+                    if (nextUpgradeCount > currentUpgradeCount)
+                    {
+                        upgradeFunction = ResearchPartSize;
+                        scienceCost = KRnD.calculateScienceCost(rndModule.partSize_scienceCost,
+                            rndModule.partSize_costScale, nextUpgradeCount - 1);
+                        int area = nextUpgradeCount * nextUpgradeCount;
+                        newInfo = nextUpgradeCount + "× dimensions, " + area + "× area, " +
+                            area * nextUpgradeCount + "× volume.";
+                    }
+                }
+                else
+                {
+                    newInfo = getPartInfo(part, nextUpgrade);
+                }
+                if (!sizeResearch) newInfo = highlightChanges(currentInfo, newInfo);
 
                 // Current stats:
                 GUILayout.BeginArea(new Rect(10 + optionsWidth + 10, 30, windowStyle.fixedWidth, 20));
-                GUILayout.Label("<color=#FFFFFF><b>Current:</b> " + currentUpgradeCount.ToString() + " (" + currentImprovement.ToString("+0.##%;-0.##%;-") + ")</color>", labelStyle);
+                GUILayout.Label("<color=#FFFFFF><b>Current:</b> " + currentUpgradeCount.ToString() + (sizeResearch ? "×" : " (" + currentImprovement.ToString("+0.##%;-0.##%;-") + ")") + "</color>", labelStyle);
                 GUILayout.EndArea();
                 float areaWidth = (windowStyle.fixedWidth - 20 - optionsWidth) / 2;
                 float areaHeight = optionsHeight;
@@ -947,7 +1019,7 @@ namespace KRnD
 
                 // Next stats:
                 GUILayout.BeginArea(new Rect(10 + optionsWidth + areaWidth + 10, 30, windowStyle.fixedWidth, 20));
-                GUILayout.Label("<color=#FFFFFF><b>Next upgrade:</b> " + nextUpgradeCount.ToString() + " (" + nextImprovement.ToString("+0.##%;-0.##%;-") + ")</color>", labelStyle);
+                GUILayout.Label("<color=#FFFFFF><b>Next upgrade:</b> " + nextUpgradeCount.ToString() + (sizeResearch ? "×" : " (" + nextImprovement.ToString("+0.##%;-0.##%;-") + ")") + "</color>", labelStyle);
                 GUILayout.EndArea();
 
                 GUILayout.BeginArea(new Rect(10 + optionsWidth + areaWidth, 30 + 20, areaWidth, areaHeight));
@@ -957,7 +1029,7 @@ namespace KRnD
                 GUILayout.EndArea();
 
                 // Bottom-line (display only if the upgrade would have an effect):
-                if (currentImprovement != nextImprovement)
+                if (sizeResearch ? nextUpgradeCount > currentUpgradeCount : currentImprovement != nextImprovement)
                 {
                     GUILayout.BeginArea(new Rect(10, windowStyle.fixedHeight - 25, windowStyle.fixedWidth, 30));
                     float currentScience = 0;
@@ -973,6 +1045,15 @@ namespace KRnD
                         {
                             upgradeFunction(part);
                             ResearchAndDevelopment.Instance.AddScience(-scienceCost, TransactionReasons.RnDTechResearch);
+                            if (sizeResearch && EditorLogic.fetch != null)
+                            {
+                                foreach (Part editorPart in EditorLogic.fetch.ship.parts)
+                                {
+                                    KRnDModule research = KRnD.getKRnDModule(editorPart);
+                                    if (research != null)
+                                        research.RefreshPartSizeMenu();
+                                }
+                            }
                             for (int i = 0; i < PartLoader.LoadedPartsList.Count; i++)
                             {
                                 AvailablePart ap = PartLoader.LoadedPartsList[i];

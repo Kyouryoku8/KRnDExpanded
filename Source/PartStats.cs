@@ -46,9 +46,18 @@ namespace KRnD
         public double radiatorEfficiency = 0;
 
 
+        public readonly Dictionary<string, double> resourceCapacities = new Dictionary<string, double>();
+        public readonly double originalResourceCost;
+        public readonly List<float> minEngineFuelFlows = new List<float>();
+
         public PartStats(Part part)
         {
             this.mass = part.mass;
+            foreach (PartResource resource in part.Resources)
+            {
+                resourceCapacities[resource.resourceName] = resource.maxAmount;
+                originalResourceCost += resource.maxAmount * resource.info.unitCost;
+            }
 
             if (part.partInfo.variant != null)
             {
@@ -81,6 +90,7 @@ namespace KRnD
                     ModuleEngines engineModule = engineModules[i];
 
                     this.maxFuelFlows.Add(engineModule.maxFuelFlow);
+                    minEngineFuelFlows.Add(engineModule.minFuelFlow);
 
                     FloatCurve atmosphereCurve = new FloatCurve();
                     for (int i5 = 0; i5 < engineModule.atmosphereCurve.Curve.length; i5++)

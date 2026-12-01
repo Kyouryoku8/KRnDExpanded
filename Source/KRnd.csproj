@@ -60,6 +60,7 @@
     <Compile Include="InstallChecker.cs" />
     <Compile Include="KRnD.cs" />
     <Compile Include="KRnDModule.cs" />
+    <Compile Include="KRnDPartSize.cs" />
     <Compile Include="KRnDGUI.cs" />
     <Compile Include="KRnDUpgrade.cs" />
     <Compile Include="KRnDVariant.cs" />

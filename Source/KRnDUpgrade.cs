@@ -19,6 +19,8 @@ namespace KRnD
         public int ispVac = 0;
         public int ispAtm = 0;
         public int dryMass = 0;
+        public int jointStiffness = 0;
+        public int unlockedSize = 1;
         public int fuelFlow = 0;
         public int torque = 0;
         public int chargeRate = 0;
@@ -36,6 +38,8 @@ namespace KRnD
         public const String ISP_VAC = "ispVac";
         public const String ISP_ATM = "ispAtm";
         public const String DRY_MASS = "dryMass";
+        public const String JOINT_STIFFNESS = "jointStiffness";
+        public const String UNLOCKED_SIZE = "unlockedSize";
         public const String FUEL_FLOW = "fuelFlow";
         public const String TORQUE = "torque";
         public const String CHARGE_RATE = "chargeRate";
@@ -56,6 +60,8 @@ namespace KRnD
                 ISP_VAC + ":" + this.ispVac.ToString() + "," +
                 ISP_ATM + ":" + this.ispAtm.ToString() + "," +
                 DRY_MASS + ":" + this.dryMass.ToString() + "," +
+                JOINT_STIFFNESS + ":" + this.jointStiffness.ToString() + "," +
+                UNLOCKED_SIZE + ":" + this.unlockedSize.ToString() + "," +
                 FUEL_FLOW + ":" + this.fuelFlow.ToString() + "," +
                 TORQUE + ":" + this.torque.ToString() + "," +
                 CHARGE_RATE + ":" + this.chargeRate.ToString() + "," +
@@ -78,6 +84,8 @@ namespace KRnD
             if (this.ispVac > 0) node.AddValue(ISP_VAC, this.ispVac.ToString());
             if (this.ispAtm > 0) node.AddValue(ISP_ATM, this.ispAtm.ToString());
             if (this.dryMass > 0) node.AddValue(DRY_MASS, this.dryMass.ToString());
+            if (this.jointStiffness > 0) node.AddValue(JOINT_STIFFNESS, this.jointStiffness.ToString());
+            if (unlockedSize > 1) node.AddValue(UNLOCKED_SIZE, unlockedSize);
             if (this.fuelFlow > 0) node.AddValue(FUEL_FLOW, this.fuelFlow.ToString());
             if (this.torque > 0) node.AddValue(TORQUE, this.torque.ToString());
             if (this.chargeRate > 0) node.AddValue(CHARGE_RATE, this.chargeRate.ToString());
@@ -100,6 +108,7 @@ namespace KRnD
             if (node.HasValue(ISP_VAC)) upgrade.ispVac = Int32.Parse(node.GetValue(ISP_VAC));
             if (node.HasValue(ISP_ATM)) upgrade.ispAtm = Int32.Parse(node.GetValue(ISP_ATM));
             if (node.HasValue(DRY_MASS)) upgrade.dryMass = Int32.Parse(node.GetValue(DRY_MASS));
+            if (node.HasValue(JOINT_STIFFNESS)) upgrade.jointStiffness = Int32.Parse(node.GetValue(JOINT_STIFFNESS));
             if (node.HasValue(FUEL_FLOW)) upgrade.fuelFlow = Int32.Parse(node.GetValue(FUEL_FLOW));
             if (node.HasValue(TORQUE)) upgrade.torque = Int32.Parse(node.GetValue(TORQUE));
             if (node.HasValue(CHARGE_RATE)) upgrade.chargeRate = Int32.Parse(node.GetValue(CHARGE_RATE));
@@ -113,6 +122,9 @@ namespace KRnD
             //if (node.HasValue(ANTENNA_POWER)) upgrade.antPower = Int32.Parse(node.GetValue(ANTENNA_POWER)); //WIP
             if (node.HasValue(DRILL_EFFICIENCY)) upgrade.harvester = Int32.Parse(node.GetValue(DRILL_EFFICIENCY));
             if (node.HasValue(RADIATOR_EFFICIENCY)) upgrade.radiatorEfficiency = Int32.Parse(node.GetValue(RADIATOR_EFFICIENCY));
+            int size;
+            if (Int32.TryParse(node.GetValue(UNLOCKED_SIZE), out size))
+                upgrade.unlockedSize = Mathf.Clamp(size, 1, KRnDModule.MaxPartSize);
             return upgrade;
         }
 
@@ -122,6 +134,8 @@ namespace KRnD
             copy.ispVac = this.ispVac;
             copy.ispAtm = this.ispAtm;
             copy.dryMass = this.dryMass;
+            copy.jointStiffness = this.jointStiffness;
+            copy.unlockedSize = this.unlockedSize;
             copy.fuelFlow = this.fuelFlow;
             copy.torque = this.torque;
             copy.chargeRate = this.chargeRate;

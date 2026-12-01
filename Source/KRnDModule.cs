@@ -9,7 +9,7 @@ using KSP;
 namespace KRnD
 {
     [KSPModule("R&D")]
-    public class KRnDModule : PartModule
+    public partial class KRnDModule : PartModule, IPartCostModifier, IPartMassModifier
     {
         // Version of this part (just for show):
         [KSPField(guiActive = true, guiName = "R&D", guiUnits = "", guiFormat = "", isPersistant = false)]
@@ -18,6 +18,87 @@ namespace KRnD
         // Flag, which can be set by other mods to apply latest upgrades on load:
         [KSPField(isPersistant = true)]
         public int upgradeToLatest = 0;
+
+        [KSPField(isPersistant = true)]
+        public int jointStiffness_upgrades = 0;
+        [KSPField]
+        public int jointStiffness_scienceCost = 15;
+        [KSPField]
+        public float jointStiffness_costScale = 2f;
+        [KSPField]
+        public float jointStiffness_improvement = 0.1f;
+        [KSPField]
+        public float jointStiffness_improvementScale = 1f;
+
+        private readonly Dictionary<ConfigurableJoint, float> appliedJointFactors =
+            new Dictionary<ConfigurableJoint, float>();
+        private PartJoint trackedAttachment;
+
+        public float GetJointStiffnessFactor(int level)
+        {
+            return 1f + KRnD.calculateImprovementFactor(jointStiffness_improvement,
+                jointStiffness_improvementScale, Math.Max(0, level));
+        }
+
+        private void FixedUpdate()
+        {
+            if (!HighLogic.LoadedSceneIsFlight || part == null ||
+                (jointStiffness_upgrades <= 0 && appliedJointFactors.Count == 0))
+                return;
+
+            PartJoint attachment = part.attachJoint;
+            if (trackedAttachment != attachment)
+            {
+                trackedAttachment = attachment;
+                appliedJointFactors.Clear();
+            }
+            if (attachment == null || attachment.joints == null || part.parent == null || part.packed)
+                return;
+
+            float factor = GetJointStiffnessFactor(jointStiffness_upgrades);
+            foreach (ConfigurableJoint joint in attachment.joints)
+            {
+                if (joint == null)
+                    continue;
+
+                float previousFactor;
+                if (!appliedJointFactors.TryGetValue(joint, out previousFactor))
+                    previousFactor = 1f;
+                if (factor == previousFactor)
+                    continue;
+
+                float springRatio = factor / previousFactor;
+                float damperRatio = Mathf.Sqrt(springRatio);
+                joint.xDrive = ScaleDrive(joint.xDrive, springRatio, damperRatio);
+                joint.yDrive = ScaleDrive(joint.yDrive, springRatio, damperRatio);
+                joint.zDrive = ScaleDrive(joint.zDrive, springRatio, damperRatio);
+                joint.angularXDrive = ScaleDrive(joint.angularXDrive, springRatio, damperRatio);
+                joint.angularYZDrive = ScaleDrive(joint.angularYZDrive, springRatio, damperRatio);
+                joint.slerpDrive = ScaleDrive(joint.slerpDrive, springRatio, damperRatio);
+                joint.linearLimitSpring = ScaleLimitSpring(joint.linearLimitSpring, springRatio, damperRatio);
+                joint.angularXLimitSpring = ScaleLimitSpring(joint.angularXLimitSpring, springRatio, damperRatio);
+                joint.angularYZLimitSpring = ScaleLimitSpring(joint.angularYZLimitSpring, springRatio, damperRatio);
+
+                if (factor == 1f)
+                    appliedJointFactors.Remove(joint);
+                else
+                    appliedJointFactors[joint] = factor;
+            }
+        }
+
+        private static JointDrive ScaleDrive(JointDrive drive, float springRatio, float damperRatio)
+        {
+            drive.positionSpring *= springRatio;
+            drive.positionDamper *= damperRatio;
+            return drive;
+        }
+
+        private static SoftJointLimitSpring ScaleLimitSpring(SoftJointLimitSpring spring, float springRatio, float damperRatio)
+        {
+            spring.spring *= springRatio;
+            spring.damper *= damperRatio;
+            return spring;
+        }
 
         // ISP Vac
         [KSPField(isPersistant = true)]
@@ -240,6 +321,7 @@ namespace KRnD
         {
             int upgrades =
                 this.dryMass_upgrades +
+                this.jointStiffness_upgrades +
                 this.fuelFlow_upgrades +
                 this.ispVac_upgrades +
                 this.ispAtm_upgrades +
@@ -261,14 +343,15 @@ namespace KRnD
 
         public override void OnStart(PartModule.StartState state)
         {
+            InitializePartSize();
             this.moduleVersion = getVersion();
             if (this.moduleVersion == "")
             {
-                this.Fields[0].guiActive = false;
+                this.Fields[nameof(moduleVersion)].guiActive = false;
             }
             else
             {
-                this.Fields[0].guiActive = true;
+                this.Fields[nameof(moduleVersion)].guiActive = true;
             }
         }
 
@@ -281,6 +364,7 @@ namespace KRnD
         {
             KRnDUpgrade upgrades = new KRnDUpgrade();
             upgrades.dryMass = this.dryMass_upgrades;
+            upgrades.jointStiffness = this.jointStiffness_upgrades;
             upgrades.fuelFlow = this.fuelFlow_upgrades;
             upgrades.ispVac = this.ispVac_upgrades;
             upgrades.ispAtm = this.ispAtm_upgrades;
@@ -318,6 +402,14 @@ namespace KRnD
             if (!KRnD.upgrades.TryGetValue(part.name, out currentUpgrade)) currentUpgrade = new KRnDUpgrade();
 
             List<string> u = new List<string>();
+            if (upgrade.unlockedSize > 1)
+                u.Add("Part Size: 1×–" + upgrade.unlockedSize + "× unlocked");
+            if (upgrade.jointStiffness > 0)
+            {
+                currentImprovement = rndModule.GetJointStiffnessFactor(upgrade.jointStiffness) - 1f;
+                u.Add("Joint Stiffness: Level: " + upgrade.jointStiffness + ", " +
+                    currentImprovement.ToString("+0.##%;-0.##%;-"));
+            }
             if (upgrade.ispVac > 0)
             {
                 currentImprovement = KRnD.calculateImprovementFactor(rndModule.ispVac_improvement, rndModule.ispVac_improvementScale, currentUpgrade.ispVac);

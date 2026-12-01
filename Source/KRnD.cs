@@ -593,10 +593,15 @@ namespace KRnD
                 if (!KRnD.upgrades.TryGetValue(partName, out latestModel)) latestModel = null;
 
 
+                rndModule.jointStiffness_upgrades = upgradesToApply.jointStiffness;
+
+                float areaScale = rndModule.PartAreaScale;
+                float volumeScale = rndModule.PartVolumeScale;
+
                 // Dry Mass:
                 rndModule.dryMass_upgrades = upgradesToApply.dryMass;
                 float dryMassFactor = 1 + KRnD.calculateImprovementFactor(rndModule.dryMass_improvement, rndModule.dryMass_improvementScale, upgradesToApply.dryMass);
-                part.mass = originalStats.mass * dryMassFactor;
+                part.mass = originalStats.mass * dryMassFactor * volumeScale;
                 part.prefabMass = part.mass; // New in ksp 1.1, if this is correct is just guesswork however...
 
                 if (originalStats.hasVariants)
@@ -627,9 +632,15 @@ namespace KRnD
                     rndModule.fuelFlow_upgrades = upgradesToApply.fuelFlow;
                     for (int i = 0; i < originalStats.maxFuelFlows.Count; i++)
                     {
-                        float maxFuelFlow = originalStats.maxFuelFlows[i] * (1 + KRnD.calculateImprovementFactor(rndModule.fuelFlow_improvement, rndModule.fuelFlow_improvementScale, upgradesToApply.fuelFlow));
+                        float flowFactor = volumeScale * (1 + KRnD.calculateImprovementFactor(
+                            rndModule.fuelFlow_improvement, rndModule.fuelFlow_improvementScale, upgradesToApply.fuelFlow));
+                        float maxFuelFlow = originalStats.maxFuelFlows[i] * flowFactor;
                         if (engineModules != null)
+                        {
                             engineModules[i].maxFuelFlow = maxFuelFlow;
+                            if (volumeScale != 1f || rndModule.HasResized)
+                                engineModules[i].minFuelFlow = originalStats.minEngineFuelFlows[i] * volumeScale;
+                        }
                         else if (rcsModule)
                             rcsModule.thrusterPower = maxFuelFlow; // There is only one rcs-module
                     }
@@ -683,7 +694,7 @@ namespace KRnD
                 if (reactionWheel)
                 {
                     rndModule.torque_upgrades = upgradesToApply.torque;
-                    float torque = originalStats.torque * (1 + KRnD.calculateImprovementFactor(rndModule.torque_improvement, rndModule.torque_improvementScale, upgradesToApply.torque));
+                    float torque = originalStats.torque * volumeScale * (1 + KRnD.calculateImprovementFactor(rndModule.torque_improvement, rndModule.torque_improvementScale, upgradesToApply.torque));
                     reactionWheel.PitchTorque = torque;
                     reactionWheel.YawTorque = torque;
                     reactionWheel.RollTorque = torque;
@@ -711,7 +722,7 @@ namespace KRnD
                 if (resourceHarvester)
                 {
                     rndModule.harvester_upgrades = upgradesToApply.harvester;
-                    float harvester = originalStats.harvester * (1 + KRnD.calculateImprovementFactor(rndModule.harvester_improvement, rndModule.harvester_improvementScale, upgradesToApply.harvester));
+                    float harvester = originalStats.harvester * volumeScale * (1 + KRnD.calculateImprovementFactor(rndModule.harvester_improvement, rndModule.harvester_improvementScale, upgradesToApply.harvester));
                     resourceHarvester.Efficiency = harvester;
                 }
                 else
@@ -724,7 +735,7 @@ namespace KRnD
                 if (activeRadiator)
                 {
                     rndModule.radiatorEfficiency_upgrades = upgradesToApply.radiatorEfficiency;
-                    double radiatorEfficiency = originalStats.radiatorEfficiency * (1 + KRnD.calculateImprovementFactor(rndModule.radiatorEfficiency_improvement, rndModule.radiatorEfficiency_improvementScale, upgradesToApply.radiatorEfficiency));
+                    double radiatorEfficiency = originalStats.radiatorEfficiency * areaScale * (1 + KRnD.calculateImprovementFactor(rndModule.radiatorEfficiency_improvement, rndModule.radiatorEfficiency_improvementScale, upgradesToApply.radiatorEfficiency));
                     radiatorEfficiency = Math.Round(radiatorEfficiency, 2);// Allow 2 decimals
                     activeRadiator.maxEnergyTransfer = radiatorEfficiency;
                 }
@@ -743,7 +754,7 @@ namespace KRnD
                     // show up in the module-info (probably a bug in KSP), which is why we have another workaround to update the info-texts.
                     // float chargeRate = originalStats.chargeRate * chargeEfficiency;
                     // solarPanel.chargeRate = chargeRate;
-                    solarPanel.efficiencyMult = chargeEfficiency;
+                    solarPanel.efficiencyMult = chargeEfficiency * areaScale;
                 }
                 else
                 {
@@ -768,14 +779,15 @@ namespace KRnD
                 if (electricCharge != null)
                 {
                     rndModule.batteryCharge_upgrades = upgradesToApply.batteryCharge;
-                    double batteryCharge = originalStats.batteryCharge * (1 + KRnD.calculateImprovementFactor(rndModule.batteryCharge_improvement, rndModule.batteryCharge_improvementScale, upgradesToApply.batteryCharge));
+                    double batteryCharge = originalStats.batteryCharge * volumeScale * (1 + KRnD.calculateImprovementFactor(rndModule.batteryCharge_improvement, rndModule.batteryCharge_improvementScale, upgradesToApply.batteryCharge));
                     batteryCharge = Math.Round(batteryCharge, 2);// Allow 2 decimals
 
                     bool batteryIsFull = false;
                     if (electricCharge.amount == electricCharge.maxAmount) batteryIsFull = true;
 
                     electricCharge.maxAmount = batteryCharge;
-                    if (batteryIsFull) electricCharge.amount = electricCharge.maxAmount;
+                    if (batteryIsFull && (!HighLogic.LoadedSceneIsFlight || volumeScale == 1f)) electricCharge.amount = electricCharge.maxAmount;
+                    else electricCharge.amount = Math.Min(electricCharge.amount, electricCharge.maxAmount);
                 }
                 else
                 {
@@ -797,13 +809,13 @@ namespace KRnD
 
                             double originalRate;
                             if (!originalStats.generatorEfficiency.TryGetValue(outputResource.name, out originalRate)) continue;
-                            outputResource.rate = (float)(originalRate * (1 + KRnD.calculateImprovementFactor(rndModule.generatorEfficiency_improvement, rndModule.generatorEfficiency_improvementScale, upgradesToApply.generatorEfficiency)));
+                            outputResource.rate = (float)(originalRate * volumeScale * (1 + KRnD.calculateImprovementFactor(rndModule.generatorEfficiency_improvement, rndModule.generatorEfficiency_improvementScale, upgradesToApply.generatorEfficiency)));
                         }
                     }
 
                     if (fissionGenerator)
                     {
-                        double powerGeneration = (double)(originalStats.fissionPowerGeneration * (1 + KRnD.calculateImprovementFactor(rndModule.generatorEfficiency_improvement, rndModule.generatorEfficiency_improvementScale, upgradesToApply.generatorEfficiency)));
+                        double powerGeneration = (double)(originalStats.fissionPowerGeneration * volumeScale * (1 + KRnD.calculateImprovementFactor(rndModule.generatorEfficiency_improvement, rndModule.generatorEfficiency_improvementScale, upgradesToApply.generatorEfficiency)));
                         KRnD.setGenericModuleValue(fissionGenerator, "PowerGeneration", powerGeneration);
                     }
                 }
@@ -830,7 +842,7 @@ namespace KRnD
                             ResourceRatio resourceRatio = converter.outputList[i1];
                             double originalRatio;
                             if (!origiginalOutputResources.TryGetValue(resourceRatio.ResourceName, out originalRatio)) continue;
-                            resourceRatio.Ratio = (float)(originalRatio * (1 + KRnD.calculateImprovementFactor(rndModule.converterEfficiency_improvement, rndModule.converterEfficiency_improvementScale, upgradesToApply.converterEfficiency)));
+                            resourceRatio.Ratio = (float)(originalRatio * volumeScale * (1 + KRnD.calculateImprovementFactor(rndModule.converterEfficiency_improvement, rndModule.converterEfficiency_improvementScale, upgradesToApply.converterEfficiency)));
                             converter.outputList[i1] = resourceRatio;
                         }
                     }
@@ -866,20 +878,24 @@ namespace KRnD
 
                         if (!originalStats.fuelCapacities.ContainsKey(fuelResource.resourceName)) continue;
                         double originalCapacity = originalStats.fuelCapacities[fuelResource.resourceName];
-                        double newCapacity = originalCapacity * improvementFactor;
+                        double newCapacity = originalCapacity * improvementFactor * volumeScale;
                         newCapacity = Math.Round(newCapacity, 2);// Allow 2 decimals
 
                         bool tankIsFull = false;
                         if (fuelResource.amount == fuelResource.maxAmount) tankIsFull = true;
 
                         fuelResource.maxAmount = newCapacity;
-                        if (tankIsFull) fuelResource.amount = fuelResource.maxAmount;
+                        if (tankIsFull && (!HighLogic.LoadedSceneIsFlight || volumeScale == 1f)) fuelResource.amount = fuelResource.maxAmount;
+                        else fuelResource.amount = Math.Min(fuelResource.amount, fuelResource.maxAmount);
                     }
                 }
                 else
                 {
                     rndModule.fuelCapacity_upgrades = 0;
                 }
+
+                if (rndModule.HasResized)
+                    rndModule.UpdateOtherResourceCapacities(originalStats, electricCharge, fuelResources);
             }
             catch (Exception e)
             {
