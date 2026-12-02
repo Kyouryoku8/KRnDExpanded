@@ -72,40 +72,16 @@ namespace KRnD
             if (showGui) windowPosition = ClickThruBlocker.GUILayoutWindow(100, windowPosition, OnWindow, "", windowStyle);
         }
 
-        private bool showMissions;
-        private Vector2 missionScroll;
-
-        private void DrawMissionBoard()
+        private static void DrawCareerProgress()
         {
-            GUILayout.Label("<b>KR&D Flight Research Office</b>", labelStyle);
-            int cap = ResearchProgression.CareerLevel;
-            GUILayout.Label(cap >= 10 ? "Career Level 10 · all mission locks cleared"
-                : "Career Level " + cap + " · " + ResearchProgression.CareerRequirement(cap + 1), labelStyle);
-            missionScroll = GUILayout.BeginScrollView(missionScroll, GUILayout.Height(418));
-            foreach (ResearchProgression.Mission mission in ResearchProgression.Missions)
-            {
-                GUILayout.Space(6);
-                string status = ResearchProgression.Claimed(mission) ? "Reward claimed" :
-                    ResearchProgression.Complete(mission) ? "Complete" : "Available to fly";
-                if (!ResearchProgression.Complete(mission) && mission.ContractOffer)
-                {
-                    if (FlightResearchContract.Find(mission.Id, true) != null) status = "Contract active";
-                    else if (FlightResearchContract.Find(mission.Id, false) != null) status = "Offered in Mission Control";
-                    else if (mission.Kind == ResearchProgression.Reward.Challenge)
-                        status = cap < mission.MinimumOfferLevel ? "Contract offers from career Level " + mission.MinimumOfferLevel
-                            : "Awaiting Mission Control offer";
-                }
+            if (!ResearchProgression.Active) return;
 
-                GUILayout.Label("<b>" + mission.Title + "</b> · " + status, labelStyle);
-                GUILayout.Label(mission.Description, smallLabelStyle);
-                string reward = mission.Kind == ResearchProgression.Reward.Challenge
-                    ? "Accept at Mission Control · One free next level, up to career cap +" + mission.Level
-                    : "Research through Level " + mission.Level;
-                string namedPart = ResearchProgression.PartName(mission);
-                if (namedPart != null) reward += " on " + namedPart;
-                GUILayout.Label(reward + " · " + ResearchProgression.UpgradeNames(mission), smallLabelStyle);
-            }
-            GUILayout.EndScrollView();
+            int cap = ResearchProgression.CareerLevel;
+            string progress = cap >= 10
+                ? "Career Level 10 · All mission locks cleared"
+                : "Career research through Level " + cap + " · Next milestone: " +
+                    ResearchProgression.CareerRequirement(cap + 1);
+            GUILayout.Label(progress, smallLabelStyle);
         }
 
         private void OnWindow(int windowId)
@@ -113,18 +89,7 @@ namespace KRnD
             try
             {
                 GUILayout.BeginVertical();
-                if (ResearchProgression.Active)
-                {
-                    if (GUILayout.Button(showMissions ? "Back to research" : "Flight Research missions", buttonStyle))
-                        showMissions = !showMissions;
-                    if (showMissions)
-                    {
-                        DrawMissionBoard();
-                        GUILayout.EndVertical();
-                        GUI.DragWindow();
-                        return;
-                    }
-                }
+                DrawCareerProgress();
                 Part part = selectedPart;
                 if (part == null && EditorLogic.fetch != null) part = EditorLogic.RootPart;
                 if (part == null || part.partInfo == null)
@@ -204,7 +169,8 @@ namespace KRnD
             detailScroll = GUILayout.BeginScrollView(detailScroll, GUILayout.Width(425), GUILayout.Height(330));
             GUILayout.Label("<size=16><b>" + definition.DisplayName + "</b></size>", labelStyle);
             GUILayout.Label(definition.Description, labelStyle);
-            int currentLevel = levels.GetResearchLevel(definition.Id, KRnD.getKRnDModule(part).ResearchSize);
+            int size = KRnD.getKRnDModule(part).ResearchSize;
+            int currentLevel = levels.GetResearchLevel(definition.Id, size);
             int nextLevel = currentLevel + 1;
             if (!UpgradeRegistry.Instance.TryGetAdapter(definition.AdapterId, out adapter) || !KRnD.TryGetSnapshot(part, definition.Id, out snapshot))
             {
@@ -247,7 +213,8 @@ namespace KRnD
             GUI.enabled = previousEnabled;
             var reward = maximumLevel || !preview.ChangesValue ? null :
                 ResearchProgression.AvailableReward(part, definition.Id, nextLevel);
-            if (reward != null && GUILayout.Button("Claim " + reward.Title + " · Free Level " + nextLevel, buttonStyle))
+            if (reward != null && GUILayout.Button("Claim free Level " + nextLevel + " for " + part.partInfo.title +
+                " (" + size + "×) · " + reward.Title, buttonStyle))
             {
                 string error;
                 statusMessage = KRnD.ClaimUpgrade(part, definition.Id, reward.Id, out error)

@@ -17,7 +17,7 @@ Select a part with a stock science experiment in the editor to research **Experi
 
 ## Flight Research Office
 
-In career mode, open **Flight Research missions** in the KR&D window. Research starts at Level 3. Orbit the Mun or Minmus for Level 5, land on both for Level 7, orbit a world beyond the Kerbin system for Level 8, land on one for Level 9, and land on a second distinct distant world to clear the mission locks. Upgrade-specific hard caps still apply.
+In career mode, the KR&D research window shows your current research ceiling and the next milestone. Select a part and upgrade to see the requirements for its next level. Research starts at Level 3. Orbit the Mun or Minmus for Level 5, land on both for Level 7, orbit a world beyond the Kerbin system for Level 8, land on one for Level 9, and land on a second distinct distant world to clear the mission locks. Upgrade-specific hard caps still apply.
 
 Specialist missions can raise selected upgrade ceilings early. Part qualifications apply to the named part at every size. One-time challenges are rotating career contracts from the **KR&D Flight Research Office** in Mission Control. Accept a challenge before flying it. After completion, claim the stated free next level in the selected upgrade's research details. The reward applies to an eligible part and size, subject to the challenge's cap allowance and the upgrade's hard cap. Existing earned rewards carry forward.
 
