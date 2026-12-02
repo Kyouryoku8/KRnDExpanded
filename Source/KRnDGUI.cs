@@ -63,12 +63,59 @@ namespace KRnD
             if (showGui) windowPosition = ClickThruBlocker.GUILayoutWindow(100, windowPosition, OnWindow, "", windowStyle);
         }
 
+        private bool showMissions;
+        private Vector2 missionScroll;
+
+        private void DrawMissionBoard()
+        {
+            GUILayout.Label("<b>KR&D Flight Research Office</b>", labelStyle);
+            int cap = ResearchProgression.CareerLevel;
+            GUILayout.Label(cap >= 10 ? "Career Level 10 · all mission locks cleared"
+                : "Career Level " + cap + " · " + ResearchProgression.CareerRequirement(cap + 1), labelStyle);
+            missionScroll = GUILayout.BeginScrollView(missionScroll, GUILayout.Height(418));
+            foreach (ResearchProgression.Mission mission in ResearchProgression.Missions)
+            {
+                GUILayout.Space(6);
+                string status = ResearchProgression.Claimed(mission) ? "Reward claimed" :
+                    ResearchProgression.Complete(mission) ? "Complete" : "Open";
+                GUILayout.Label("<b>" + mission.Title + "</b> · " + status, labelStyle);
+                GUILayout.Label(mission.Description, smallLabelStyle);
+                string reward = mission.Kind == ResearchProgression.Reward.Challenge
+                    ? "One free next level, up to career cap +" + mission.Level
+                    : "Research through Level " + mission.Level;
+                if (!String.IsNullOrEmpty(mission.Part))
+                {
+                    var available = PartLoader.LoadedPartsList.FirstOrDefault(p => ResearchProgression.SamePart(p.name, mission.Part));
+                    reward += " on " + (available == null ? mission.Part : available.title);
+                }
+                string upgrades = String.Join(", ", mission.Upgrades.Select(id =>
+                {
+                    UpgradeDefinition definition;
+                    return UpgradeRegistry.Instance.TryGetDefinition(id, out definition) ? definition.DisplayName : id;
+                }).ToArray());
+                GUILayout.Label(reward + " · " + upgrades, smallLabelStyle);
+            }
+            GUILayout.EndScrollView();
+        }
+
         private void OnWindow(int windowId)
         {
             try
             {
                 Part part = FindSelectedPrefab();
                 GUILayout.BeginVertical();
+                if (ResearchProgression.Active)
+                {
+                    if (GUILayout.Button(showMissions ? "Back to research" : "Flight Research missions", buttonStyle))
+                        showMissions = !showMissions;
+                    if (showMissions)
+                    {
+                        DrawMissionBoard();
+                        GUILayout.EndVertical();
+                        GUI.DragWindow();
+                        return;
+                    }
+                }
                 if (part == null || KRnD.getKRnDModule(part) == null)
                 {
                     GUILayout.Label("<b>Kerbal R&D: select an eligible part to improve</b>", labelStyle);
@@ -141,7 +188,7 @@ namespace KRnD
             IUpgradeAdapter adapter;
             UpgradeSnapshot snapshot;
             GUILayout.BeginVertical(GUILayout.Width(425), GUILayout.Height(445));
-            detailScroll = GUILayout.BeginScrollView(detailScroll, GUILayout.Width(425), GUILayout.Height(370));
+            detailScroll = GUILayout.BeginScrollView(detailScroll, GUILayout.Width(425), GUILayout.Height(330));
             GUILayout.Label("<size=16><b>" + definition.DisplayName + "</b></size>", labelStyle);
             GUILayout.Label(definition.Description, labelStyle);
             int currentLevel = levels.GetResearchLevel(definition.Id, KRnD.getKRnDModule(part).ResearchSize);
@@ -167,23 +214,33 @@ namespace KRnD
             }
             else GUILayout.Label("<color=#FFCC66><b>Maximum configured level reached.</b></color>", labelStyle);
             if (!String.IsNullOrEmpty(preview.UnavailableReason)) GUILayout.Label("<color=#FFCC66>" + preview.UnavailableReason + "</color>", labelStyle);
+            string locked = maximumLevel ? null : ResearchProgression.LockReason(part, definition.Id, nextLevel);
+            if (locked != null) GUILayout.Label("<color=#FFCC66><b>Locked</b> · " + locked + "</color>", labelStyle);
             if (!String.IsNullOrEmpty(statusMessage)) GUILayout.Label("<color=#FFCC66>" + statusMessage + "</color>", labelStyle);
             GUILayout.EndScrollView();
 
             int cost = UpgradeRegistry.Instance.GetScienceCost(part, definition, nextLevel, snapshot);
             float science = ResearchAndDevelopment.Instance == null ? 0f : ResearchAndDevelopment.Instance.Science;
-            bool canPurchase = !maximumLevel && preview.ChangesValue && ResearchAndDevelopment.Instance != null && science >= cost;
+            bool canPurchase = locked == null && !maximumLevel && preview.ChangesValue && ResearchAndDevelopment.Instance != null && science >= cost;
             GUILayout.Label("<b>Science:</b> " + cost + " / " + Math.Floor(science), labelStyle);
             bool previousEnabled = GUI.enabled;
             GUI.enabled = canPurchase;
-            if (GUILayout.Button(maximumLevel || !preview.ChangesValue ? "Upgrade unavailable" : "Research", buttonStyle, GUILayout.Height(32)))
+            if (GUILayout.Button(maximumLevel || !preview.ChangesValue ? "Upgrade unavailable" : locked != null ? "Research locked" : "Research", buttonStyle, GUILayout.Height(32)))
             {
                 string error;
                 if (KRnD.PurchaseUpgrade(part, definition.Id, out error)) statusMessage = "Upgrade researched successfully.";
                 else statusMessage = error;
             }
             GUI.enabled = previousEnabled;
-            if (!canPurchase && !maximumLevel && preview.ChangesValue && science < cost)
+            var reward = maximumLevel || !preview.ChangesValue ? null :
+                ResearchProgression.AvailableReward(part, definition.Id, nextLevel);
+            if (reward != null && GUILayout.Button("Claim " + reward.Title + " · Free Level " + nextLevel, buttonStyle))
+            {
+                string error;
+                statusMessage = KRnD.ClaimUpgrade(part, definition.Id, reward.Id, out error)
+                    ? "Mission reward claimed." : error;
+            }
+            if (!canPurchase && locked == null && !maximumLevel && preview.ChangesValue && science < cost)
                 GUILayout.Label("<color=#FF7777>Not enough science.</color>", smallLabelStyle);
             GUILayout.EndVertical();
         }

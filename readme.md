@@ -15,6 +15,14 @@ Each size has independent performance research. Select the sized part in the edi
 
 Select a part with a stock science experiment in the editor to research **Experiment Yield** or **Lab Data Yield** for that size. Experiment Yield increases the science data in newly generated reports, subject to the usual science cap and transmission fraction. Lab Data Yield increases the value of a new report when sent to a lab. Research applies when the experiment generates the report.
 
+## Flight Research Office
+
+In career mode, open **Flight Research missions** in the KR&D window. Research starts at Level 3. Orbit the Mun or Minmus for Level 5, land on both for Level 7, orbit a world beyond the Kerbin system for Level 8, land on one for Level 9, and land on a second distinct distant world to clear the mission locks. Upgrade-specific hard caps still apply.
+
+Specialist missions can raise selected upgrade ceilings early. Part qualifications apply to the named part at every size. Challenges grant one free next level on an eligible part and size, subject to the challenge's cap allowance and the upgrade's hard cap. Claim rewards from the selected upgrade's research details. Previously purchased levels remain applied.
+
+This preview ships 33 missions. Rules and descriptions are in `GameData/KRnD/Configs/ResearchProgression.cfg`. The catalog includes a starter selection of the planned mission series. It uses stock progress records where available. Detailed mission evidence is recorded from this build onward.
+
 ## Requirements
 
 - Kerbal Space Program 1.12.x

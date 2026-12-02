@@ -208,6 +208,17 @@ namespace KRnD
         /// <summary>Validates, purchases, applies, refreshes, and only then deducts science.</summary>
         public static bool PurchaseUpgrade(Part part, string upgradeId, out string error)
         {
+            return ResearchUpgrade(part, upgradeId, null, out error);
+        }
+
+        internal static bool ClaimUpgrade(Part part, string upgradeId, string missionId, out string error)
+        {
+            if (String.IsNullOrEmpty(missionId)) { error = "Select a challenge reward."; return false; }
+            return ResearchUpgrade(part, upgradeId, missionId, out error);
+        }
+
+        private static bool ResearchUpgrade(Part part, string upgradeId, string missionId, out string error)
+        {
             error = null;
             if (part == null) { error = "No part is selected."; return false; }
             var timer = System.Diagnostics.Stopwatch.StartNew();
@@ -256,8 +267,19 @@ namespace KRnD
                     (nextLevel - 1) + "; purchase was not performed.");
                 return false;
             }
-            int cost = UpgradeRegistry.Instance.GetScienceCost(part, definition, nextLevel, snapshot);
-            if (ResearchAndDevelopment.Instance == null || ResearchAndDevelopment.Instance.Science < cost)
+            ResearchProgression.Mission reward = null;
+            if (missionId == null)
+            {
+                error = ResearchProgression.LockReason(part, definition.Id, nextLevel);
+                if (error != null) return false;
+            }
+            else
+            {
+                reward = ResearchProgression.AvailableReward(part, definition.Id, nextLevel, missionId);
+                if (reward == null) { error = "This reward cannot grant the selected level."; return false; }
+            }
+            int cost = reward == null ? UpgradeRegistry.Instance.GetScienceCost(part, definition, nextLevel, snapshot) : 0;
+            if (reward == null && (ResearchAndDevelopment.Instance == null || ResearchAndDevelopment.Instance.Science < cost))
             {
                 error = "Not enough science.";
                 return false;
@@ -275,6 +297,7 @@ namespace KRnD
             }
 
             upgrades[partName] = updated;
+            if (reward != null) ResearchProgression.Claim(reward);
             bool sizeUnlock = definition.Id == KRnDUpgrade.PART_SIZE;
             double purchaseMs = timer.Elapsed.TotalMilliseconds;
             timer.Restart();
@@ -294,7 +317,7 @@ namespace KRnD
             }
             double eventMs = timer.Elapsed.TotalMilliseconds;
             timer.Restart();
-            ResearchAndDevelopment.Instance.AddScience(-cost, TransactionReasons.RnDTechResearch);
+            if (reward == null) ResearchAndDevelopment.Instance.AddScience(-cost, TransactionReasons.RnDTechResearch);
             Log.Info(String.Format(CultureInfo.InvariantCulture,
                 "[KRnD] Research {0} on {1} ({2}x): purchase {3:F1} ms, catalog {4:F1} ms, parts {5:F1} ms, editor event {6:F1} ms, science event {7:F1} ms.",
                 definition.Id, partName, size, purchaseMs, catalogMs, partsMs, eventMs, timer.Elapsed.TotalMilliseconds));
@@ -396,6 +419,8 @@ namespace KRnD
                 if (initialized) return;
                 DontDestroyOnLoad(this);
                 GameEvents.onVesselChange.Add(OnVesselChange);
+                GameEvents.onPartCouple.Add(ResearchProgression.OnDock);
+                GameEvents.onVesselRecovered.Add(ResearchProgression.OnRecovered);
                 GameEvents.onEditorPartEvent.Add(EditorPartEvent);
                 GameEvents.onVariantApplied.Add(OnVariantApplied);
                 GameEvents.OnExperimentDeployed.Add(ExperimentYieldAdapter.OnExperimentDeployed);
@@ -407,10 +432,14 @@ namespace KRnD
             }
         }
 
+        public void Update() { if (initialized) ResearchProgression.Tick(); }
+
         public void OnDestroy()
         {
             if (!initialized) return;
             GameEvents.onVesselChange.Remove(OnVesselChange);
+            GameEvents.onPartCouple.Remove(ResearchProgression.OnDock);
+            GameEvents.onVesselRecovered.Remove(ResearchProgression.OnRecovered);
             GameEvents.onEditorPartEvent.Remove(EditorPartEvent);
             GameEvents.onVariantApplied.Remove(OnVariantApplied);
             GameEvents.OnExperimentDeployed.Remove(ExperimentYieldAdapter.OnExperimentDeployed);
@@ -473,6 +502,7 @@ namespace KRnD
         {
             try
             {
+                ResearchProgression.Save(node.AddNode("researchProgression"));
                 ConfigNode upgradeNodes = node.AddNode("upgrades");
                 foreach (KeyValuePair<string, KRnDUpgrade> item in KRnD.upgrades.OrderBy(v => v.Key, StringComparer.OrdinalIgnoreCase))
                     upgradeNodes.AddNode(item.Value.createConfigNode(item.Key));
@@ -489,6 +519,7 @@ namespace KRnD
             {
                 UpgradeRegistry.Instance.Initialize();
                 KRnD.EnsureOriginalStats();
+                ResearchProgression.Load(node.GetNode("researchProgression"));
                 KRnD.upgrades.Clear();
                 ConfigNode upgradeNodes = node.GetNode("upgrades");
                 if (upgradeNodes != null)
