@@ -389,6 +389,11 @@ namespace KRnD
         private void EditorPartEvent(ConstructionEventType eventType, Part part)
         {
             if (part == null) return;
+            if (eventType == ConstructionEventType.PartPicked)
+            {
+                KRnDGUI.selectedPart = part;
+                return;
+            }
             if (eventType == ConstructionEventType.PartCreated || eventType == ConstructionEventType.PartAttached ||
                 eventType == ConstructionEventType.PartDetached || eventType == ConstructionEventType.PartDragging)
             {

@@ -34,11 +34,17 @@ namespace KRnD
             labelStyle = new GUIStyle(HighLogic.Skin.label) { richText = true, wordWrap = true };
             smallLabelStyle = new GUIStyle(labelStyle) { fontSize = 11 };
             buttonStyle = new GUIStyle(HighLogic.Skin.button) { wordWrap = true };
+            GameEvents.onEditorPartPicked.Add(SelectEditorPart);
             GameEvents.onPartActionUIShown.Add(SelectPartFromActionWindow);
             ReadyEvent();
         }
 
         private void SelectPartFromActionWindow(UIPartActionWindow window, Part part)
+        {
+            SelectEditorPart(part);
+        }
+
+        private void SelectEditorPart(Part part)
         {
             if (!HighLogic.LoadedSceneIsEditor || part == null) return;
             selectedPart = part;
@@ -56,6 +62,7 @@ namespace KRnD
 
         public void OnDestroy()
         {
+            GameEvents.onEditorPartPicked.Remove(SelectEditorPart);
             GameEvents.onPartActionUIShown.Remove(SelectPartFromActionWindow);
             if (toolbarControl != null)
             {
@@ -94,13 +101,13 @@ namespace KRnD
                 if (part == null && EditorLogic.fetch != null) part = EditorLogic.RootPart;
                 if (part == null || part.partInfo == null)
                 {
-                    DrawSelectionMessage("Place a part, then right-click it to view its research.");
+                    DrawSelectionMessage("Place a part, then click it to view its research.");
                     return;
                 }
                 KRnDModule selectedModule = KRnD.getKRnDModule(part);
                 if (selectedModule == null)
                 {
-                    DrawSelectionMessage(part.partInfo.title + " is unavailable for KR&D research. Right-click another part.");
+                    DrawSelectionMessage(part.partInfo.title + " is unavailable for KR&D research. Select another part.");
                     return;
                 }
 
