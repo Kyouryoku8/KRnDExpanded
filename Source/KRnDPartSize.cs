@@ -165,23 +165,8 @@ namespace KRnD
             part.CoLOffset *= linear;
             part.explosionPotential *= volume;
 
-            foreach (AttachNode node in part.attachNodes)
-                ScaleNode(node, linear, moveAttachedParts);
-            if (part.srfAttachNode != null)
-                ScaleNode(part.srfAttachNode, linear, moveAttachedParts);
-
-            if (moveAttachedParts)
-            {
-                foreach (Part child in part.children)
-                {
-                    AttachNode surface = child.srfAttachNode;
-                    if (surface == null || surface.attachedPart != part)
-                        continue;
-                    Vector3 contact = part.transform.InverseTransformPoint(
-                        child.transform.TransformPoint(surface.position));
-                    child.transform.position += part.transform.TransformVector(contact * (linear - 1f));
-                }
-            }
+            RefreshAttachmentNodes(part.variants == null ? null : part.variants.SelectedVariant,
+                partSize, linear, moveAttachedParts);
 
             foreach (DragCube cube in part.DragCubes.Cubes)
             {
@@ -199,22 +184,122 @@ namespace KRnD
             appliedSize = partSize;
         }
 
-        private void ScaleNode(AttachNode node, float scale, bool moveAttachedParts)
+        internal void RefreshVariantAttachmentNodes(PartVariant variant)
         {
-            Vector3 previous = node.position;
-            node.position *= scale;
-            node.originalPosition *= scale;
-            node.offset *= scale;
-            node.breakingForce *= scale * scale;
-            node.breakingTorque *= scale * scale * scale;
-            if (!moveAttachedParts || node.attachedPart == null)
-                return;
+            if (appliedSize > 1 && part.partInfo != null && part.partInfo.partPrefab != part)
+                RefreshAttachmentNodes(variant, appliedSize, 1f, HighLogic.LoadedSceneIsEditor);
+        }
 
-            Vector3 delta = part.transform.TransformVector(node.position - previous);
-            if (node.attachedPart == part.parent)
-                part.transform.position -= delta;
+        private void RefreshAttachmentNodes(PartVariant variant, int size, float relative, bool moveAttachedParts)
+        {
+            Part prefab = part.partInfo.partPrefab;
+            if (prefab == null || prefab == part) return;
+
+            // Capture parent and child positions before moving either side. KSP's
+            // editor hierarchy can move the child automatically with its parent.
+            Vector3 partPosition = part.transform.position;
+            Vector3 parentShift = Vector3.zero;
+            var childPositions = moveAttachedParts ? new Dictionary<Part, Vector3>() : null;
+            if (moveAttachedParts)
+            {
+                foreach (Part child in part.children)
+                {
+                    Vector3 target = child.transform.position;
+                    AttachNode surface = child.srfAttachNode;
+                    if (relative != 1f && surface != null && surface.attachedPart == part)
+                    {
+                        Vector3 contact = part.transform.InverseTransformPoint(
+                            child.transform.TransformPoint(surface.position));
+                        target += part.transform.TransformVector(contact * (relative - 1f));
+                    }
+                    childPositions.Add(child, target);
+                }
+            }
+
+            var variantNodes = variant == null ? null : variant.AttachNodes;
+            var nodeOccurrences = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (AttachNode node in part.attachNodes)
+            {
+                if (node == part.srfAttachNode) continue;
+                string id = node.id ?? "";
+                int index;
+                nodeOccurrences.TryGetValue(id, out index);
+                nodeOccurrences[id] = index + 1;
+                AttachNode original = FindNode(prefab.attachNodes, id, index);
+                AttachNode variantNode = FindNode(variantNodes, id, index);
+                UpdateAttachmentNode(node, original, variantNode, size, relative, childPositions, ref parentShift);
+            }
+            if (part.srfAttachNode != null)
+            {
+                AttachNode variantNode = variant == null ? null : variant.SrfAttachNode;
+                UpdateAttachmentNode(part.srfAttachNode, prefab.srfAttachNode, variantNode,
+                    size, relative, childPositions, ref parentShift);
+            }
+
+            if (!moveAttachedParts) return;
+            part.transform.position = partPosition + parentShift;
+            foreach (var child in childPositions)
+                child.Key.transform.position = child.Value + parentShift;
+        }
+
+        private static AttachNode FindNode(IEnumerable<AttachNode> nodes, string id, int index)
+        {
+            if (nodes == null) return null;
+            foreach (AttachNode node in nodes)
+            {
+                if (!String.Equals(node.id ?? "", id, StringComparison.Ordinal)) continue;
+                if (index-- == 0) return node;
+            }
+            return null;
+        }
+
+        private void UpdateAttachmentNode(AttachNode node, AttachNode original, AttachNode variantNode, int size, float relative,
+            Dictionary<Part, Vector3> childPositions, ref Vector3 parentShift)
+        {
+            Vector3 previousPosition = node.position;
+            AttachNode geometry = variantNode ?? original;
+            if (geometry != null)
+            {
+                node.position = geometry.position * size;
+                node.originalPosition = (variantNode != null ? variantNode.position : original.originalPosition) * size;
+            }
             else
-                node.attachedPart.transform.position += delta;
+            {
+                // Some modules create their own nodes in flight or in the editor.
+                node.position *= relative;
+                node.originalPosition *= relative;
+            }
+
+            // Variant definitions may specify coordinates without strength or
+            // offset values. Use the original hardware for those properties.
+            if (original != null)
+            {
+                node.offset = original.offset * size;
+                node.breakingForce = original.breakingForce * size * size;
+                node.breakingTorque = original.breakingTorque * size * size * size;
+            }
+            else
+            {
+                node.offset *= relative;
+                node.breakingForce *= relative * relative;
+                node.breakingTorque *= relative * relative * relative;
+            }
+            if (childPositions == null || node.attachedPart == null) return;
+
+            Vector3 shift = part.transform.TransformVector(node.position - previousPosition);
+            Part attached = node.attachedPart;
+            if (attached == part.parent)
+            {
+                // A part can expose both a stack node and a surface node. Its
+                // active attachment mode determines which one anchors the part.
+                if ((node == part.srfAttachNode) == (part.attachMode == AttachModes.SRF_ATTACH))
+                    parentShift = -shift;
+            }
+            else if (childPositions.ContainsKey(attached) &&
+                (attached.srfAttachNode == null || attached.srfAttachNode.attachedPart != part))
+            {
+                childPositions[attached] = attached.transform.position + shift;
+            }
         }
 
         private void ScaleModuleProperties(float linear, float area, float volume)

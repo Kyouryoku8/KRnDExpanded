@@ -405,6 +405,8 @@ namespace KRnD
         private void OnVariantApplied(Part part, PartVariant variant)
         {
             if (part == null) return;
+            KRnDModule module = getKRnDModule(part);
+            if (module != null) module.RefreshVariantAttachmentNodes(variant);
             updatePart(part, HighLogic.LoadedSceneIsEditor);
             if (HighLogic.LoadedSceneIsEditor) updateEditorVessel();
         }
