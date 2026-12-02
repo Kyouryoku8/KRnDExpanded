@@ -6,7 +6,7 @@ The stock catalog contains the original KRnD research categories plus 41 additio
 
 ## Part size and joints
 
-- **Part Size** unlocks 2× through 5× in order for each part type. Choose an unlocked size in the editor's part action menu. The selected size is saved on each part. Dimensions scale linearly, solar output and radiator cooling scale with area, and mass, storage, and lab throughput scale with volume. Crew capacity stays fixed.
+- **Part Size** unlocks 2× through 5× in order for each part type. Use the Part Size slider in the editor's part action menu to choose an unlocked size. The selected size is saved on each part. Dimensions scale linearly, solar output and radiator cooling scale with area, and mass, storage, and lab throughput scale with volume. Crew capacity stays fixed.
 - **Joint Stiffness** reduces flex at the attachment to the parent part. **Joint Strength** is a separate upgrade that raises the load required to break the attachment.
 
 Each size has independent performance research. Select the sized part in the editor to see its own levels and prices. Earlier career research carries forward at 1×, and installed parts retain their saved upgrades. Research costs use the selected size's original stats where applicable. Dry Mass research removes 10% of the remaining mass per level by default and has 20 levels.

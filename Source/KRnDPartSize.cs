@@ -9,8 +9,13 @@ namespace KRnD
     {
         public const int MaxPartSize = 5;
 
-        [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "Part Size")]
+        [KSPField(isPersistant = true)]
         public int partSize = 1;
+
+        [KSPField(guiName = "Part Size", guiUnits = "×", guiFormat = "F0")]
+        [UI_FloatRange(minValue = 1f, maxValue = MaxPartSize, stepIncrement = 1f,
+            affectSymCounterparts = UI_Scene.None)]
+        public float partSizeSlider = 1f;
 
         [KSPField]
         public int partSize_scienceCost = 50;
@@ -60,7 +65,7 @@ namespace KRnD
             partSize = Mathf.Clamp(partSize, 1, MaxPartSize);
             if (KRnD.blacklistedParts == null || KRnD.getKRnDModule(part) != this || !CanResize)
             {
-                Fields[nameof(partSize)].guiActiveEditor = false;
+                Fields[nameof(partSizeSlider)].guiActiveEditor = false;
                 return;
             }
 
@@ -72,24 +77,29 @@ namespace KRnD
 
         internal void RefreshPartSizeMenu()
         {
-            if (!HighLogic.LoadedSceneIsEditor)
+            if (!HighLogic.LoadedSceneIsEditor || part == null ||
+                (part.partInfo != null && part.partInfo.partPrefab == part))
                 return;
 
-            Fields[nameof(partSize)].guiActiveEditor = CanResize && UnlockedPartSize > 1;
-            Events[nameof(IncreasePartSize)].guiActiveEditor = CanResize && partSize < UnlockedPartSize;
-            Events[nameof(DecreasePartSize)].guiActiveEditor = CanResize && partSize > 1;
+            BaseField field = Fields[nameof(partSizeSlider)];
+            var slider = field.uiControlEditor as UI_FloatRange;
+            if (slider == null) return;
+
+            int unlockedSize = UnlockedPartSize;
+            bool visible = CanResize && unlockedSize > 1;
+            bool rebuild = field.guiActiveEditor != visible || slider.maxValue != unlockedSize;
+            partSizeSlider = partSize;
+            slider.maxValue = unlockedSize;
+            slider.onFieldChanged = OnPartSizeChanged;
+            field.guiActiveEditor = visible;
+            if (rebuild) MonoUtilities.RefreshContextWindows(part);
         }
 
-        [KSPEvent(guiActiveEditor = false, guiName = "Increase Part Size")]
-        public void IncreasePartSize()
+        private void OnPartSizeChanged(BaseField field, object previousValue)
         {
-            ChangePartSize(partSize + 1);
-        }
-
-        [KSPEvent(guiActiveEditor = false, guiName = "Decrease Part Size")]
-        public void DecreasePartSize()
-        {
-            ChangePartSize(partSize - 1);
+            int requested = Mathf.Clamp(Mathf.RoundToInt(partSizeSlider), 1, UnlockedPartSize);
+            ChangePartSize(requested);
+            partSizeSlider = partSize;
         }
 
         private void ChangePartSize(int size)
@@ -106,7 +116,8 @@ namespace KRnD
                 if (research != null && research.CanResize && research.UnlockedPartSize >= size)
                     research.ResizeEditorPart(size);
             }
-            GameEvents.onEditorShipModified.Fire(EditorLogic.fetch.ship);
+            if (EditorLogic.fetch != null && EditorLogic.fetch.ship != null)
+                GameEvents.onEditorShipModified.Fire(EditorLogic.fetch.ship);
         }
 
         private void ResizeEditorPart(int size)
