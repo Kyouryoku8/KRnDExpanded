@@ -34,7 +34,15 @@ namespace KRnD
             labelStyle = new GUIStyle(HighLogic.Skin.label) { richText = true, wordWrap = true };
             smallLabelStyle = new GUIStyle(labelStyle) { fontSize = 11 };
             buttonStyle = new GUIStyle(HighLogic.Skin.button) { wordWrap = true };
+            GameEvents.onPartActionUIShown.Add(SelectPartFromActionWindow);
             ReadyEvent();
+        }
+
+        private void SelectPartFromActionWindow(UIPartActionWindow window, Part part)
+        {
+            if (!HighLogic.LoadedSceneIsEditor || part == null) return;
+            selectedPart = part;
+            statusMessage = null;
         }
 
         public void ReadyEvent()
@@ -48,6 +56,7 @@ namespace KRnD
 
         public void OnDestroy()
         {
+            GameEvents.onPartActionUIShown.Remove(SelectPartFromActionWindow);
             if (toolbarControl != null)
             {
                 toolbarControl.OnDestroy();
@@ -103,7 +112,6 @@ namespace KRnD
         {
             try
             {
-                Part part = FindSelectedPrefab();
                 GUILayout.BeginVertical();
                 if (ResearchProgression.Active)
                 {
@@ -117,19 +125,24 @@ namespace KRnD
                         return;
                     }
                 }
-                if (part == null || KRnD.getKRnDModule(part) == null)
+                Part part = selectedPart;
+                if (part == null && EditorLogic.fetch != null) part = EditorLogic.RootPart;
+                if (part == null || part.partInfo == null)
                 {
-                    GUILayout.Label("<b>Kerbal R&D: select an eligible part to improve</b>", labelStyle);
-                    GUILayout.FlexibleSpace();
-                    GUI.DragWindow();
-                    GUILayout.EndVertical();
+                    DrawSelectionMessage("Place a part, then right-click it to view its research.");
+                    return;
+                }
+                KRnDModule selectedModule = KRnD.getKRnDModule(part);
+                if (selectedModule == null)
+                {
+                    DrawSelectionMessage(part.partInfo.title + " is unavailable for KR&D research. Right-click another part.");
                     return;
                 }
 
-                List<UpgradeDefinition> definitions = UpgradeRegistry.Instance.GetApplicableDefinitions(part);
-                KRnDModule selectedModule = KRnD.getKRnDModule(selectedPart);
-                if (selectedModule != null) part = selectedPart;
-                int size = selectedModule == null ? 1 : selectedModule.ResearchSize;
+                Part prefab = part.partInfo.partPrefab;
+                List<UpgradeDefinition> definitions = UpgradeRegistry.Instance.GetApplicableDefinitions(
+                    prefab == null ? part : prefab);
+                int size = selectedModule.ResearchSize;
                 KRnDUpgrade levels = KRnD.GetResearch(part);
                 if (definitions.Count == 0)
                 {
@@ -142,8 +155,7 @@ namespace KRnD
                 if (String.IsNullOrEmpty(selectedUpgradeId) || definitions.All(d => !String.Equals(d.Id, selectedUpgradeId, StringComparison.OrdinalIgnoreCase)))
                     selectedUpgradeId = definitions[0].Id;
 
-                KRnDModule rndModule = KRnD.getKRnDModule(part);
-                string version = rndModule == null ? "" : rndModule.getVersion();
+                string version = selectedModule.getVersion();
                 GUILayout.Label("<b>" + part.partInfo.title + " (" + size + "×)" + (String.IsNullOrEmpty(version) ? "" : " - " + version) + "</b>", labelStyle);
                 GUILayout.BeginHorizontal();
                 DrawOptions(definitions, levels, size);
@@ -246,16 +258,12 @@ namespace KRnD
             GUILayout.EndVertical();
         }
 
-        private static Part FindSelectedPrefab()
+        private static void DrawSelectionMessage(string message)
         {
-            if (selectedPart == null || PartLoader.LoadedPartsList == null) return null;
-            string selectedName = KRnD.sanatizePartName(selectedPart.name);
-            for (int i = 0; i < PartLoader.LoadedPartsList.Count; i++)
-            {
-                Part prefab = PartLoader.LoadedPartsList[i].partPrefab;
-                if (String.Equals(KRnD.sanatizePartName(prefab.name), selectedName, StringComparison.OrdinalIgnoreCase)) return prefab;
-            }
-            return null;
+            GUILayout.Label(message, labelStyle);
+            GUILayout.FlexibleSpace();
+            GUI.DragWindow();
+            GUILayout.EndVertical();
         }
     }
 }
