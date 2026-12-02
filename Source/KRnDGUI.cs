@@ -77,23 +77,24 @@ namespace KRnD
             {
                 GUILayout.Space(6);
                 string status = ResearchProgression.Claimed(mission) ? "Reward claimed" :
-                    ResearchProgression.Complete(mission) ? "Complete" : "Open";
+                    ResearchProgression.Complete(mission) ? "Complete" : "Available to fly";
+                if (!ResearchProgression.Complete(mission) && mission.ContractOffer)
+                {
+                    if (FlightResearchContract.Find(mission.Id, true) != null) status = "Contract active";
+                    else if (FlightResearchContract.Find(mission.Id, false) != null) status = "Offered in Mission Control";
+                    else if (mission.Kind == ResearchProgression.Reward.Challenge)
+                        status = cap < mission.MinimumOfferLevel ? "Contract offers from career Level " + mission.MinimumOfferLevel
+                            : "Awaiting Mission Control offer";
+                }
+
                 GUILayout.Label("<b>" + mission.Title + "</b> · " + status, labelStyle);
                 GUILayout.Label(mission.Description, smallLabelStyle);
                 string reward = mission.Kind == ResearchProgression.Reward.Challenge
-                    ? "One free next level, up to career cap +" + mission.Level
+                    ? "Accept at Mission Control · One free next level, up to career cap +" + mission.Level
                     : "Research through Level " + mission.Level;
-                if (!String.IsNullOrEmpty(mission.Part))
-                {
-                    var available = PartLoader.LoadedPartsList.FirstOrDefault(p => ResearchProgression.SamePart(p.name, mission.Part));
-                    reward += " on " + (available == null ? mission.Part : available.title);
-                }
-                string upgrades = String.Join(", ", mission.Upgrades.Select(id =>
-                {
-                    UpgradeDefinition definition;
-                    return UpgradeRegistry.Instance.TryGetDefinition(id, out definition) ? definition.DisplayName : id;
-                }).ToArray());
-                GUILayout.Label(reward + " · " + upgrades, smallLabelStyle);
+                string namedPart = ResearchProgression.PartName(mission);
+                if (namedPart != null) reward += " on " + namedPart;
+                GUILayout.Label(reward + " · " + ResearchProgression.UpgradeNames(mission), smallLabelStyle);
             }
             GUILayout.EndScrollView();
         }

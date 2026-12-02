@@ -78,6 +78,7 @@
     <Compile Include="UpgradeMath.cs" />
     <Compile Include="UpgradeRegistry.cs" />
     <Compile Include="ResearchProgression.cs" />
+    <Compile Include="FlightResearchContract.cs" />
     <Compile Include="UpgradeSnapshot.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="ToolbarRegistration.cs" />

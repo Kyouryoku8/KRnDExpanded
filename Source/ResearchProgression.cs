@@ -20,6 +20,8 @@ namespace KRnD
             internal Reward Kind;
             internal int Level;
             internal int DistinctBodies;
+            internal int MinimumOfferLevel;
+            internal bool ContractOffer;
         }
 
         private static readonly List<Mission> missions = new List<Mission>();
@@ -29,6 +31,7 @@ namespace KRnD
         private static readonly HashSet<string> landings = new HashSet<string>();
         private static readonly HashSet<string> chuteDeployments = new HashSet<string>();
         private static readonly HashSet<string> thrust = new HashSet<string>();
+        private static readonly HashSet<string> contractEvidence = new HashSet<string>();
         private static readonly HashSet<string> dockedParts = new HashSet<string>();
         private static readonly Dictionary<uint, float> labData = new Dictionary<uint, float>();
         private static bool configured;
@@ -38,10 +41,52 @@ namespace KRnD
         private static readonly FieldInfo grappleTarget = typeof(ModuleGrappleNode).GetField("otherPart",
             BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 
-        internal static IEnumerable<Mission> Missions { get { return missions; } }
+        internal static IEnumerable<Mission> Missions { get { Configure(); return missions; } }
+
+        internal static Mission FindMission(string id)
+        {
+            return Missions.FirstOrDefault(m => String.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal static string UpgradeNames(Mission mission)
+        {
+            return String.Join(", ", mission.Upgrades.Select(id =>
+            {
+                UpgradeDefinition definition;
+                return UpgradeRegistry.Instance.TryGetDefinition(id, out definition) ? definition.DisplayName : id;
+            }).ToArray());
+        }
+
+        internal static string PartName(Mission mission)
+        {
+            if (String.IsNullOrEmpty(mission.Part)) return null;
+            var part = PartLoader.LoadedPartsList == null ? null :
+                PartLoader.LoadedPartsList.FirstOrDefault(candidate => SamePart(candidate.name, mission.Part));
+            return part == null ? mission.Part : part.title;
+        }
+
+        internal static void ClearContractEvidence(FlightResearchContract contract)
+        {
+            string prefix = contract.ContractGuid + "/";
+            contractEvidence.RemoveWhere(key => key.StartsWith(prefix, StringComparison.Ordinal));
+        }
+
+        private static string EvidenceKey(FlightResearchContract contract, string evidence)
+        {
+            return contract.ContractGuid + "/" + evidence;
+        }
+
+        private static bool Tracks(Mission mission)
+        {
+            return mission.Kind != Reward.Challenge || FlightResearchContract.Find(mission.Id, true) != null;
+        }
         internal static bool Active
         {
-            get { return enabled && HighLogic.CurrentGame != null && HighLogic.CurrentGame.Mode == Game.Modes.CAREER; }
+            get
+            {
+                Configure();
+                return enabled && HighLogic.CurrentGame != null && HighLogic.CurrentGame.Mode == Game.Modes.CAREER;
+            }
         }
         internal static bool Complete(Mission mission) { return completed.Contains(mission.Id); }
         internal static bool Claimed(Mission mission) { return claimed.Contains(mission.Id); }
@@ -56,6 +101,7 @@ namespace KRnD
             ReadSet(scenario, "deployedChute", chuteDeployments);
             ReadSet(scenario, "dockedPart", dockedParts);
             ReadSet(scenario, "thrust", thrust);
+            ReadSet(scenario, "contractEvidence", contractEvidence);
             labData.Clear();
             nextScan = 0;
             nextBackfill = Time.unscaledTime + 2f;
@@ -71,6 +117,7 @@ namespace KRnD
             WriteSet(scenario, "deployedChute", chuteDeployments);
             WriteSet(scenario, "dockedPart", dockedParts);
             WriteSet(scenario, "thrust", thrust);
+            WriteSet(scenario, "contractEvidence", contractEvidence);
         }
 
         private static void ReadSet(ConfigNode node, string key, HashSet<string> values)
@@ -122,10 +169,18 @@ namespace KRnD
                 int distinctBodies;
                 if (!Int32.TryParse(node.GetValue("distinctBodies"), out distinctBodies) || distinctBodies < 1)
                     distinctBodies = 1;
+                int minimumOfferLevel;
+                if (!Int32.TryParse(node.GetValue("minimumOfferLevel"), out minimumOfferLevel))
+                    minimumOfferLevel = caps[0];
+                bool offer;
+                if (!Boolean.TryParse(node.GetValue("contractOffer"), out offer))
+                    offer = reward == Reward.Challenge;
                 missions.Add(new Mission { Id = id, Title = node.GetValue("title") ?? id,
                     Description = node.GetValue("description"), Part = node.GetValue("part"),
                     Bodies = node.GetValues("body"), Upgrades = node.GetValues("upgrade"),
-                    Goal = objective, Kind = reward, Level = level, DistinctBodies = distinctBodies });
+                    Goal = objective, Kind = reward, Level = level, DistinctBodies = distinctBodies,
+                    ContractOffer = offer && reward != Reward.Qualification,
+                    MinimumOfferLevel = Math.Max(1, Math.Min(10, minimumOfferLevel)) });
             }
         }
 
@@ -244,15 +299,21 @@ namespace KRnD
                 return;
             if (!docking.from.Modules.OfType<ModuleDockingNode>().Any() ||
                 !docking.to.Modules.OfType<ModuleDockingNode>().Any()) return;
+            var activeLabs = missions.Where(m => m.Kind == Reward.Challenge && m.Goal == Objective.LabProcessing)
+                .Select(m => FlightResearchContract.Find(m.Id, true)).Where(c => c != null).ToArray();
             foreach (Part part in docking.from.vessel.parts.Concat(docking.to.vessel.parts))
-                if (part.Modules.OfType<ModuleScienceLab>().Any())
-                    dockedParts.Add(part.flightID.ToString(CultureInfo.InvariantCulture));
+            {
+                if (!part.Modules.OfType<ModuleScienceLab>().Any()) continue;
+                string id = part.flightID.ToString(CultureInfo.InvariantCulture);
+                dockedParts.Add(id);
+                foreach (var contract in activeLabs) contractEvidence.Add(EvidenceKey(contract, id));
+            }
         }
 
         internal static void OnRecovered(ProtoVessel vessel, bool quick)
         {
             if (!Active || vessel == null || FlightGlobals.Bodies == null) return;
-            Mission[] goals = missions.Where(m => m.Goal == Objective.RecoverSurfaceScience && !Complete(m)).ToArray();
+            Mission[] goals = missions.Where(m => m.Goal == Objective.RecoverSurfaceScience && !Complete(m) && Tracks(m)).ToArray();
             if (goals.Length == 0) return;
             var evidence = new HashSet<string>(StringComparer.Ordinal);
             foreach (ProtoPartSnapshot part in vessel.protoPartSnapshots)
@@ -274,6 +335,19 @@ namespace KRnD
         }
 
         private static void CompleteMission(Mission mission)
+        {
+            var contract = FlightResearchContract.Find(mission.Id, true);
+            if (mission.Kind == Reward.Challenge)
+            {
+                if (contract != null) contract.Observe();
+                return;
+            }
+
+            RecordCompletion(mission);
+            if (contract != null) contract.Observe();
+        }
+
+        internal static void RecordCompletion(Mission mission)
         {
             if (!completed.Add(mission.Id)) return;
             ScreenMessages.PostScreenMessage("KR&D Flight Research: " + mission.Title + " complete",
@@ -297,7 +371,9 @@ namespace KRnD
             string body = vessel.mainBody.bodyName;
             bool crewed = vessel.GetCrewCount() > 0;
             var pending = missions.Where(m => m.Goal != Objective.RecoverSurfaceScience && !Complete(m) &&
-                (m.Bodies.Length == 0 || m.Bodies.Contains(body))).ToArray();
+                (m.Bodies.Length == 0 || m.Bodies.Contains(body)) && Tracks(m)).ToArray();
+            var challenges = pending.Where(m => m.Kind == Reward.Challenge)
+                .ToDictionary(m => m.Id, m => FlightResearchContract.Find(m.Id, true));
             var present = new HashSet<uint>();
             bool orbit = vessel.situation == Vessel.Situations.ORBITING;
             bool land = vessel.situation == Vessel.Situations.LANDED;
@@ -309,15 +385,15 @@ namespace KRnD
                 present.Add(part.flightID);
                 string flightId = part.flightID.ToString(CultureInfo.InvariantCulture);
                 string chuteKey = body + "/" + flightId;
-                if (vessel.situation == Vessel.Situations.FLYING && vessel.verticalSpeed < 0 &&
+                bool deployed = vessel.situation == Vessel.Situations.FLYING && vessel.verticalSpeed < 0 &&
                     part.Modules.OfType<ModuleParachute>().Any(chute =>
                         chute.deploymentState == ModuleParachute.deploymentStates.SEMIDEPLOYED ||
-                        chute.deploymentState == ModuleParachute.deploymentStates.DEPLOYED))
-                    chuteDeployments.Add(chuteKey);
+                        chute.deploymentState == ModuleParachute.deploymentStates.DEPLOYED);
+                if (deployed) chuteDeployments.Add(chuteKey);
                 if (orbit) chuteDeployments.Remove(chuteKey);
-                if ((vessel.situation == Vessel.Situations.SUB_ORBITAL || vessel.situation == Vessel.Situations.FLYING) &&
-                    part.Modules.OfType<ModuleEngines>().Any(engine => engine.finalThrust > 0f))
-                    thrust.Add(chuteKey);
+                bool engineFired = (vessel.situation == Vessel.Situations.SUB_ORBITAL || vessel.situation == Vessel.Situations.FLYING) &&
+                    part.Modules.OfType<ModuleEngines>().Any(engine => engine.finalThrust > 0f);
+                if (engineFired) thrust.Add(chuteKey);
                 var lab = part.Modules.OfType<ModuleScienceLab>().FirstOrDefault();
                 float previous;
                 bool processing = lab != null && labData.TryGetValue(part.flightID, out previous) &&
@@ -327,12 +403,27 @@ namespace KRnD
                 {
                     if (Complete(mission) ||
                         (mission.Part != null && !SamePart(mission.Part, KRnD.sanatizePartName(part.name)))) continue;
+                    FlightResearchContract native;
+                    challenges.TryGetValue(mission.Id, out native);
+                    string key = native == null ? null : EvidenceKey(native, chuteKey);
+                    if (key != null)
+                    {
+                        if (mission.Goal == Objective.ChuteLanding)
+                        {
+                            if (orbit) contractEvidence.Remove(key);
+                            if (deployed) contractEvidence.Add(key);
+                        }
+                        else if ((mission.Goal == Objective.PoweredLanding || mission.Goal == Objective.PoweredOrbit) && engineFired)
+                            contractEvidence.Add(key);
+                    }
                     bool success;
                     switch (mission.Goal)
                     {
                         case Objective.Orbit: success = orbit; break;
                         case Objective.Land: success = land; break;
-                        case Objective.ChuteLanding: success = land && chuteDeployments.Contains(chuteKey); break;
+                        case Objective.ChuteLanding:
+                            success = land && (key == null ? chuteDeployments.Contains(chuteKey) : contractEvidence.Remove(key));
+                            break;
                         case Objective.AsteroidCapture:
                             success = orbit && part.Modules.OfType<ModuleGrappleNode>().Any(grapple =>
                             {
@@ -342,11 +433,12 @@ namespace KRnD
                             });
                             break;
                         case Objective.LabProcessing: success = orbit && processing &&
-                            crewed && dockedParts.Contains(flightId); break;
+                            crewed && (native == null ? dockedParts.Contains(flightId) :
+                                contractEvidence.Contains(EvidenceKey(native, flightId))); break;
                         case Objective.DockedLab: success = orbit && lab != null &&
                             crewed && dockedParts.Contains(flightId); break;
-                        case Objective.PoweredOrbit: success = orbit && thrust.Contains(chuteKey); break;
-                        case Objective.PoweredLanding: success = land && thrust.Contains(chuteKey); break;
+                        case Objective.PoweredOrbit: success = orbit && (key == null ? thrust.Contains(chuteKey) : contractEvidence.Contains(key)); break;
+                        case Objective.PoweredLanding: success = land && (key == null ? thrust.Contains(chuteKey) : contractEvidence.Contains(key)); break;
                         default: success = false; break;
                     }
                     if (success) CompleteMission(mission);
