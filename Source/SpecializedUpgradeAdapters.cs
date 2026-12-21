@@ -162,7 +162,7 @@ namespace KRnD
             for (int i = 0; part != null && part.Resources != null && i < part.Resources.Count; i++)
             {
                 PartResource resource = part.Resources[i];
-                if (!Accepts(resource)) continue;
+                if (!Accepts(resource) || KRnDModule.IsB9ManagedResource(part, resource.resourceName)) continue;
                 string key = "partResource/" + i + "/" + resource.resourceName;
                 snapshot.Scalars[key] = resource.maxAmount;
                 snapshot.Metadata[key] = resource.resourceName;
@@ -179,6 +179,7 @@ namespace KRnD
             for (int i = 0; i < part.Resources.Count; i++)
             {
                 PartResource resource = part.Resources[i];
+                if (KRnDModule.IsB9ManagedResource(part, resource.resourceName)) continue;
                 string key = "partResource/" + i + "/" + resource.resourceName;
                 double original;
                 string expected;

@@ -122,17 +122,25 @@ namespace KRnD
 
         private void ResizeEditorPart(int size)
         {
-            var fill = new Dictionary<PartResource, double>();
+            if (size == partSize) return;
+
+            var fill = new Dictionary<string, double>(StringComparer.Ordinal);
             foreach (PartResource resource in part.Resources)
                 if (resource.maxAmount > 0)
-                    fill[resource] = resource.amount / resource.maxAmount;
+                    fill[resource.resourceName] = resource.amount / resource.maxAmount;
 
             partSize = size;
             ApplyPartSize(true);
             KRnD.updatePart(part, true);
+            bool refreshedTankSwitch = UpdateB9TankScale(true);
 
-            foreach (var entry in fill)
-                entry.Key.amount = entry.Key.maxAmount * entry.Value;
+            foreach (PartResource resource in part.Resources)
+            {
+                double fraction;
+                if (fill.TryGetValue(resource.resourceName, out fraction))
+                    resource.amount = resource.maxAmount * fraction;
+            }
+            if (refreshedTankSwitch) GameEvents.onPartResourceListChange.Fire(part);
             RefreshPartSizeMenu();
         }
 
@@ -182,6 +190,51 @@ namespace KRnD
 
             ScaleModuleProperties(linear, area, volume);
             appliedSize = partSize;
+            if (!moveAttachedParts) UpdateB9TankScale(false);
+        }
+
+        private const string B9SwitchType = "B9PartSwitch.ModuleB9PartSwitch";
+
+        internal static bool IsB9ManagedResource(Part part, string resourceName)
+        {
+            foreach (PartModule module in part.Modules)
+            {
+                Type type = module.GetType();
+                if (type.FullName != B9SwitchType) continue;
+
+                var names = type.GetProperty("ManagedResourceNames")?.GetValue(module, null) as IEnumerable<string>;
+                if (names == null) continue;
+                foreach (string name in names)
+                    if (String.Equals(name, resourceName, StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+
+        private bool UpdateB9TankScale(bool refreshVolumes)
+        {
+            List<PartModule> tankSwitches = null;
+            foreach (PartModule module in part.Modules)
+            {
+                Type type = module.GetType();
+                if (type.FullName != B9SwitchType ||
+                    !(type.GetProperty("ManagesResources")?.GetValue(module, null) is true)) continue;
+
+                // B9 uses this compatibility field to scale subtype and child tank volumes.
+                FieldInfo scale = type.GetField("scale", BindingFlags.Instance | BindingFlags.NonPublic);
+                if (scale == null || scale.FieldType != typeof(float) ||
+                    type.GetMethod("UpdateVolume", Type.EmptyTypes) == null) continue;
+
+                scale.SetValue(module, (float)appliedSize);
+                if (!refreshVolumes) continue;
+                if (tankSwitches == null) tankSwitches = new List<PartModule>();
+                tankSwitches.Add(module);
+            }
+
+            // At load, B9 applies the scale during its own startup and preserves saved amounts.
+            if (tankSwitches == null) return false;
+            foreach (PartModule module in tankSwitches)
+                module.GetType().GetMethod("UpdateVolume", Type.EmptyTypes).Invoke(module, null);
+            return true;
         }
 
         internal void RefreshVariantAttachmentNodes(PartVariant variant)
@@ -371,7 +424,8 @@ namespace KRnD
 
             double currentResourceCost = 0;
             foreach (PartResource resource in part.Resources)
-                currentResourceCost += resource.maxAmount * resource.info.unitCost;
+                if (!IsB9ManagedResource(part, resource.resourceName))
+                    currentResourceCost += resource.maxAmount * resource.info.unitCost;
 
             PartVariant variant = part.variants == null ? null : part.variants.SelectedVariant;
             double variantCost = variant == null ? 0 : variant.Cost;
