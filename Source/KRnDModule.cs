@@ -364,7 +364,9 @@ namespace KRnD
         public override void OnStart(PartModule.StartState state)
         {
             base.OnStart(state);
+            restoringEditorNodes = HighLogic.LoadedSceneIsEditor && partSize > 1;
             InitializePartSize();
+            if (restoringEditorNodes) StartCoroutine(RestoreEditorNodesAfterLoad());
             UpdateVersionField();
         }
 

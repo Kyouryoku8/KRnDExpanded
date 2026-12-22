@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
@@ -23,6 +24,7 @@ namespace KRnD
         public float partSize_costScale = 2f;
 
         private int appliedSize = 1;
+        private bool restoringEditorNodes;
 
         internal int ResearchSize { get { return appliedSize; } }
 
@@ -237,10 +239,22 @@ namespace KRnD
             return true;
         }
 
+        private IEnumerator RestoreEditorNodesAfterLoad()
+        {
+            // Stock and variant modules can restore node geometry after OnStart.
+            yield return null;
+            if (part != null && appliedSize > 1 && part.partInfo != null && part.partInfo.partPrefab != part)
+            {
+                PartVariant variant = part.variants == null ? null : part.variants.SelectedVariant;
+                RefreshAttachmentNodes(variant, appliedSize, 1f, false);
+            }
+            restoringEditorNodes = false;
+        }
+
         internal void RefreshVariantAttachmentNodes(PartVariant variant)
         {
             if (appliedSize > 1 && part.partInfo != null && part.partInfo.partPrefab != part)
-                RefreshAttachmentNodes(variant, appliedSize, 1f, HighLogic.LoadedSceneIsEditor);
+                RefreshAttachmentNodes(variant, appliedSize, 1f, HighLogic.LoadedSceneIsEditor && !restoringEditorNodes);
         }
 
         private void RefreshAttachmentNodes(PartVariant variant, int size, float relative, bool moveAttachedParts)
